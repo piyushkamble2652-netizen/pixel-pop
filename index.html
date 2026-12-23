@@ -9906,13 +9906,14 @@ const BASE_CATEGORIES = [
       try { sessionStorage.setItem('pixelpop_pid', id); } catch {}
       return id;
     })();
+    const TURN_FUSE_SEC = 15;
     const APP = {
       screen:'title', prevScreen:'title', mode:'solo', isHost:true, roomCode:'',
       myId:'local-host', myName:localStorage.getItem('pixelpop_name')||'HERO',
       myChar:localStorage.getItem('pixelpop_char')||'cyber', hoveredChar:null,
       ws:null, wsRetry:0, wsRetryT:null, pingT:null, peerGrace:{}, closingIntentional:false, wsRole:null,
       state:{ phase:'lobby', round:1, catIdx:0, catId:'', catPack:'', catName:'', catPrompt:'', catPlaceholder:'', used:[], players:[], turnIdx:0, danger:0, winnerId:null, arenaId:'meadow', settings:{startHearts:3,fuseMode:'hidden',arena:'meadow',pack:'all'} },
-      fuseRem:12, passes:0, botT:0, betweenT:0, tickA:0, lastBc:0, lastD:-1, recentCats:[]
+      fuseRem:15, passes:0, botT:0, betweenT:0, tickA:0, lastBc:0, lastD:-1, recentCats:[]
     };
     const BOT_NAMES=['BEEP','PIXEL','CRUMB','SPROUT','GOBBO','MOCHI','WIZZY','SPARK'];
     const genCode=()=>Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
@@ -9956,7 +9957,7 @@ const BASE_CATEGORIES = [
         APP.state.catName=cat.name; APP.state.catPrompt=cat.prompt||('NAME A '+cat.name.toUpperCase()+'!');
         APP.state.catPlaceholder='Type your answer...';
       }
-      APP.state.used=[]; APP.state.phase='playing'; APP.passes=0; APP.fuseRem=11+Math.random()*6; APP.state.danger=0;
+      APP.state.used=[]; APP.state.phase='playing'; APP.passes=0; APP.fuseRem=TURN_FUSE_SEC; APP.state.danger=0;
       ensureAlive(); schedBot(); syncState(true);
     }
     function ensureAlive(){ const ps=APP.state.players; if(!ps.length||(ps[APP.state.turnIdx]&&ps[APP.state.turnIdx].alive))return; for(let i=1;i<=ps.length;i++){const ni=(APP.state.turnIdx+i)%ps.length;if(ps[ni].alive){APP.state.turnIdx=ni;return;}} }
@@ -10007,9 +10008,8 @@ const BASE_CATEGORIES = [
       let extra=false;
       if(c.meter>=HEART_METER_MAX){c.meter-=HEART_METER_MAX;if(c.hearts<c.maxHearts){c.hearts++;extra=true;}}
       APP.passes++;
-      const cap=Math.max(6.5,13.5-Math.min(5,APP.passes*0.32));
-      APP.fuseRem=Math.min(cap,Math.max(3.6,APP.fuseRem+2+Math.min(2.2,ti.pts/45)));
-      APP.state.danger=Math.max(0.05,Math.min(1,1-APP.fuseRem/14));
+      APP.fuseRem=TURN_FUSE_SEC;
+      APP.state.danger=0;
       emitFx({kind:'PASS',playerId:c.id,word:res.canonical,tier:res.tier,corrected:!!res.corrected,typed:(raw||'').trim(),text:`+${ti.pts} ${ti.label} "${res.canonical.toUpperCase()}"`,color:ti.color,points:ti.pts,extra});
       nextTurn();
       syncState(true);
@@ -10030,7 +10030,7 @@ const BASE_CATEGORIES = [
       if(!APP.isHost)return;
       if(APP.state.phase==='playing'){
         APP.fuseRem-=dt;
-        const r=Math.max(0,Math.min(1,1-APP.fuseRem/14));
+        const r=Math.max(0,Math.min(1,1-APP.fuseRem/TURN_FUSE_SEC));
         APP.state.danger=r;
         APP.tickA+=dt;
         if(APP.tickA>=Math.max(0.14,0.72-r*0.56)){APP.tickA=0;emitFx({kind:'TICK',d:r});}
