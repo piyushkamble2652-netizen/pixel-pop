@@ -6,7 +6,7 @@
   <title>PIXEL POP</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <style>
 /* ==========================================================================
@@ -2724,7 +2724,9 @@ body[data-arena="night"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.16; 
   <div id="modal-join" class="modal-backdrop hidden">
     <div class="card" style="max-width:360px;text-align:center;">
       <div class="px" style="font-size:13px;color:var(--gold);margin-bottom:14px;">ENTER ROOM CODE</div>
+      <input id="input-join-name" type="text" maxlength="12" placeholder="Your name..." style="width:200px;text-align:center;margin-bottom:10px;" />
       <input id="input-code" type="text" maxlength="4" placeholder="ABCD" style="width:180px;text-align:center;letter-spacing:6px;margin-bottom:14px;" />
+      <div id="join-modal-status" class="status-msg" style="min-height:18px;margin-bottom:8px;"></div>
       <div class="cta-row-2">
         <button id="btn-join-cancel" class="btn btn-dark btn-sm">CANCEL</button>
         <button id="btn-join-go" class="btn btn-blue btn-sm">JOIN</button>
@@ -9892,23 +9894,33 @@ const BASE_CATEGORIES = [
     }
 
     // =========================================================================
-    // 5. STATE, MULTIPLAYER (PeerJS), CIRCULAR RING ARENA & UI
+    // 5. STATE, MULTIPLAYER (Cloudflare WS Relay), CIRCULAR RING ARENA & UI
     // =========================================================================
+    const RELAY_WS_URL = 'wss://pixel-pop-relay.axiom-co.workers.dev/ws';
+    const CLIENT_PID = (() => {
+      try {
+        const saved = sessionStorage.getItem('pixelpop_pid');
+        if (saved && /^[A-Za-z0-9_-]{3,48}$/.test(saved)) return saved;
+      } catch {}
+      const id = 'p_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      try { sessionStorage.setItem('pixelpop_pid', id); } catch {}
+      return id;
+    })();
     const APP = {
       screen:'title', prevScreen:'title', mode:'solo', isHost:true, roomCode:'',
       myId:'local-host', myName:localStorage.getItem('pixelpop_name')||'HERO',
       myChar:localStorage.getItem('pixelpop_char')||'cyber', hoveredChar:null,
-      peer:null, conns:{}, hostConn:null,
+      ws:null, wsRetry:0, wsRetryT:null, pingT:null, peerGrace:{}, closingIntentional:false, wsRole:null,
       state:{ phase:'lobby', round:1, catIdx:0, catId:'', catPack:'', catName:'', catPrompt:'', catPlaceholder:'', used:[], players:[], turnIdx:0, danger:0, winnerId:null, arenaId:'meadow', settings:{startHearts:3,fuseMode:'hidden',arena:'meadow',pack:'all'} },
       fuseRem:12, passes:0, botT:0, betweenT:0, tickA:0, lastBc:0, lastD:-1, recentCats:[]
     };
     const BOT_NAMES=['BEEP','PIXEL','CRUMB','SPROUT','GOBBO','MOCHI','WIZZY','SPARK'];
     const genCode=()=>Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
     const mkP=(id,nm,ch,bot=false)=>({id,name:(nm||'HERO').toUpperCase().slice(0,12),char:CHARACTERS.some(c=>c.id===ch)?ch:'cyber',hearts:parseInt(APP.state.settings.startHearts,10)||3,maxHearts:5,meter:0,score:0,bestWord:'',bestPts:0,alive:true,isBot:bot,typing:''});
-    const broadcast=m=>{if(APP.isHost&&APP.mode==='online')Object.values(APP.conns).forEach(c=>{if(c&&c.open)c.send(m);});};
+    const broadcast=m=>{if(APP.isHost&&APP.mode==='online'&&APP.ws&&APP.ws.readyState===1){try{APP.ws.send(JSON.stringify(m));}catch{}}};
     const syncState=(f=false)=>{if(!APP.isHost)return;const n=performance.now();if(!f&&n-APP.lastBc<120)return;APP.lastBc=n;if(APP.mode==='online')broadcast({type:'STATE',state:APP.state});renderUI();};
     const emitFx=fx=>{if(APP.isHost&&APP.mode==='online')broadcast({type:'FX',fx});handleFx(fx);};
-    const sendHost=m=>{if(APP.isHost)handleMsg(APP.myId,m);else if(APP.hostConn&&APP.hostConn.open)APP.hostConn.send(m);};
+    const sendHost=m=>{if(APP.isHost)handleMsg(APP.myId,m);else if(APP.ws&&APP.ws.readyState===1){try{APP.ws.send(JSON.stringify(m));}catch{}}};
 
     function startMatch(){
       if(!APP.isHost)return;
@@ -10039,11 +10051,246 @@ const BASE_CATEGORIES = [
       }
     }
     function handleMsg(sid,m){ if(!APP.isHost||!m)return; if(m.type==='JOIN'&&APP.state.players.length<8&&!APP.state.players.some(p=>p.id===sid)){APP.state.players.push(mkP(sid,m.name,m.char));syncState(true);} else if(m.type==='CHAR'){const p=APP.state.players.find(x=>x.id===sid);if(p&&CHARACTERS.some(c=>c.id===m.char)){p.char=m.char;syncState(true);}} else if(m.type==='SUBMIT')processSubmit(sid,m.word); else if(m.type==='TYPING'){const p=APP.state.players.find(x=>x.id===sid);if(p&&APP.state.phase==='playing'){p.typing=(m.text||'').slice(0,14);syncState(false);}} else if(m.type==='EMOTE')emitFx({kind:'EMOTE',playerId:sid,emote:m.emote}); }
-    function cleanupNet(){ if(APP.hostConn){try{APP.hostConn.close();}catch{}APP.hostConn=null;} Object.values(APP.conns).forEach(c=>{try{c.close();}catch{}}); APP.conns={}; if(APP.peer){try{APP.peer.destroy();}catch{}APP.peer=null;} }
-    function saveProf(){ APP.myName=(document.getElementById('input-name').value.trim().toUpperCase()||'HERO').slice(0,12); localStorage.setItem('pixelpop_name',APP.myName); localStorage.setItem('pixelpop_char',APP.myChar); }
-    function hostRoom(){ if(typeof Peer==='undefined'){setStatus('title-status','PeerJS offline — try Play vs Bots!',true);return;} saveProf(); cleanupNet(); APP.mode='online'; APP.isHost=true; setStatus('title-status','Creating room...'); const att=(n=0)=>{ const code=genCode(),p=new Peer('pixelpop-'+code); p.on('open',id=>{APP.peer=p;APP.myId=id;APP.roomCode=code;APP.state.phase='lobby';APP.state.players=[mkP(id,APP.myName,APP.myChar)];setStatus('title-status','');setStatus('lobby-status','Share code or tap + BOT!');showScreen('lobby');syncState(true);}); p.on('connection',conn=>{APP.conns[conn.peer]=conn;conn.on('data',d=>handleMsg(conn.peer,d));conn.on('close',()=>{delete APP.conns[conn.peer];const i=APP.state.players.findIndex(x=>x.id===conn.peer);if(i!==-1){const wt=i===APP.state.turnIdx;APP.state.players.splice(i,1);if(APP.state.turnIdx>=APP.state.players.length)APP.state.turnIdx=0;if(wt&&APP.state.phase==='playing')ensureAlive();syncState(true);}});}); p.on('error',e=>{if(e.type==='unavailable-id'&&n<5){p.destroy();att(n+1);}else setStatus('title-status','Error: '+e.type,true);}); }; att(); }
-    function joinRoom(raw){ const code=(raw||'').trim().toUpperCase(); if(code.length!==4){setStatus('title-status','Enter 4-letter code!',true);return;} if(typeof Peer==='undefined'){setStatus('title-status','PeerJS offline!',true);return;} saveProf(); cleanupNet(); APP.mode='online'; APP.isHost=false; APP.roomCode=code; document.getElementById('modal-join').classList.add('hidden'); setStatus('title-status',`Joining ${code}...`); const p=new Peer(); APP.peer=p; p.on('open',id=>{ APP.myId=id; const conn=p.connect('pixelpop-'+code,{reliable:true}); APP.hostConn=conn; const to=setTimeout(()=>{if(!conn.open){setStatus('title-status',`Room ${code} not found!`,true);cleanupNet();}},7000); conn.on('open',()=>{clearTimeout(to);setStatus('title-status','');setStatus('lobby-status','Waiting for host...');showScreen('lobby');conn.send({type:'JOIN',name:APP.myName,char:APP.myChar});}); conn.on('data',m=>{if(m.type==='STATE'){APP.state=m.state;setThreeArenaTheme(APP.state.arenaId||'meadow');if(APP.state.phase==='lobby'&&APP.screen!=='lobby'&&APP.screen!=='chars')showScreen('lobby');if((APP.state.phase==='playing'||APP.state.phase==='between')&&APP.screen!=='game')showScreen('game');if(APP.state.phase==='victory'&&APP.screen!=='victory')showScreen('victory');renderUI();}else if(m.type==='DANGER'){APP.state.danger=m.d;updateDangerUI();}else if(m.type==='FX')handleFx(m.fx);}); conn.on('close',()=>{setStatus('title-status','Host disconnected.',true);showScreen('title');cleanupNet();}); }); p.on('error',e=>setStatus('title-status','Join failed: '+e.type,true)); }
-    function startSolo(){ saveProf(); cleanupNet(); APP.mode='solo'; APP.isHost=true; APP.myId='local-host'; APP.roomCode='SOLO'; APP.state.players=[mkP(APP.myId,APP.myName,APP.myChar)]; for(let i=0;i<3;i++)addBot(); showScreen('lobby'); setStatus('lobby-status','Tap START GAME!'); syncState(true); }
+    function cleanupNet(intentional = true){
+      APP.closingIntentional = true;
+      if (APP.wsRetryT) { clearTimeout(APP.wsRetryT); APP.wsRetryT = null; }
+      if (APP.pingT) { clearInterval(APP.pingT); APP.pingT = null; }
+      Object.values(APP.peerGrace).forEach(t => clearTimeout(t));
+      APP.peerGrace = {};
+      if (intentional && APP.isHost && APP.mode === 'online' && APP.ws && APP.ws.readyState === 1) {
+        try { APP.ws.send(JSON.stringify({ type: 'CLOSE_ROOM' })); } catch {}
+      }
+      if (APP.ws) {
+        try { APP.ws.onclose = null; APP.ws.onerror = null; APP.ws.onmessage = null; APP.ws.close(1000, 'cleanup'); } catch {}
+        APP.ws = null;
+      }
+      APP.wsRole = null;
+      APP.wsRetry = 0;
+    }
+    function scheduleReconnect(){
+      if (APP.closingIntentional || APP.mode !== 'online' || !APP.roomCode || APP.screen === 'title' || !APP.wsRole) return;
+      if (APP.wsRetryT) { clearTimeout(APP.wsRetryT); APP.wsRetryT = null; }
+      const delay = Math.min(5000, 600 * Math.pow(2, APP.wsRetry++));
+      const msg = 'Reconnecting to room ' + APP.roomCode + '...';
+      if (APP.screen === 'lobby') setStatus('lobby-status', msg);
+      else setStatus('title-status', msg);
+      APP.wsRetryT = setTimeout(() => {
+        APP.wsRetryT = null;
+        if (!APP.closingIntentional && APP.mode === 'online' && APP.roomCode && APP.screen !== 'title' && APP.wsRole) {
+          connectRelay(APP.wsRole, APP.roomCode, () => {});
+        }
+      }, delay);
+    }
+    function connectRelay(role, code, onFail){
+      if (APP.wsRetryT) { clearTimeout(APP.wsRetryT); APP.wsRetryT = null; }
+      if (APP.pingT) { clearInterval(APP.pingT); APP.pingT = null; }
+      if (APP.ws) {
+        try { APP.ws.onclose = null; APP.ws.onerror = null; APP.ws.onmessage = null; APP.ws.close(1000, 'reconnect'); } catch {}
+        APP.ws = null;
+      }
+      APP.closingIntentional = false;
+      APP.wsRole = role;
+      const ws = new WebSocket(`${RELAY_WS_URL}?room=${encodeURIComponent(code)}&role=${role}&pid=${encodeURIComponent(CLIENT_PID)}`);
+      APP.ws = ws;
+      let settled = false;
+      let failedNotified = false;
+      const failOnce = (msg) => {
+        if (failedNotified) return;
+        failedNotified = true;
+        if (typeof onFail === 'function') onFail(msg);
+      };
+      const connectTo = setTimeout(() => {
+        if (APP.ws === ws && !settled) {
+          try { ws.onclose = null; ws.onerror = null; ws.onmessage = null; ws.close(); } catch {}
+          APP.ws = null;
+          if (APP.pingT) { clearInterval(APP.pingT); APP.pingT = null; }
+          if (APP.screen === 'title') failOnce('Connection timed out — check internet!');
+          else scheduleReconnect();
+        }
+      }, 8000);
+      ws.onopen = () => {
+        if (APP.ws !== ws) return;
+        if (APP.pingT) clearInterval(APP.pingT);
+        APP.pingT = setInterval(() => {
+          if (ws.readyState === 1) { try { ws.send('ping'); } catch {} }
+        }, 25000);
+      };
+      ws.onmessage = (ev) => {
+        if (APP.ws !== ws) return;
+        if (ev.data === 'pong') return;
+        let m;
+        try { m = JSON.parse(ev.data); } catch { return; }
+        if (!m || !m.type) return;
+        if (m.type === 'ERROR') {
+          clearTimeout(connectTo);
+          settled = true;
+          if (m.code === 'ROOM_TAKEN' && role === 'host') {
+            failOnce('ROOM_TAKEN');
+          } else {
+            const errMsg = m.message || ('Room ' + code + ' not found!');
+            cleanupNet(false);
+            const modalEl = document.getElementById('modal-join');
+            if (modalEl && !modalEl.classList.contains('hidden')) setStatus('join-modal-status', errMsg, true);
+            setStatus('title-status', errMsg, true);
+          }
+        } else if (m.type === 'ROOM_READY') {
+          clearTimeout(connectTo);
+          settled = true;
+          APP.myId = CLIENT_PID;
+          APP.roomCode = code;
+          APP.wsRetry = 0;
+          if (!m.reconnected || !APP.state.players.length) {
+            APP.state.phase = 'lobby';
+            APP.state.players = [mkP(APP.myId, APP.myName, APP.myChar)];
+            setStatus('title-status', '');
+            setStatus('lobby-status', 'Room ' + code + ' live! Share code or link.');
+            showScreen('lobby');
+            syncState(true);
+          } else {
+            setStatus('lobby-status', 'Back online! Share code or link.');
+            syncState(true);
+          }
+        } else if (m.type === 'JOINED_RELAY') {
+          clearTimeout(connectTo);
+          settled = true;
+          APP.myId = CLIENT_PID;
+          APP.roomCode = code;
+          APP.wsRetry = 0;
+          const modalEl = document.getElementById('modal-join');
+          if (modalEl) modalEl.classList.add('hidden');
+          setStatus('join-modal-status', '');
+          setStatus('title-status', '');
+          if (new URLSearchParams(location.search).has('room')) {
+            try { history.replaceState(null, '', location.pathname); } catch {}
+          }
+          if (m.state) {
+            APP.state = m.state;
+            setThreeArenaTheme(APP.state.arenaId || 'meadow');
+          }
+          if (m.state && (m.state.phase === 'playing' || m.state.phase === 'between')) showScreen('game');
+          else if (m.state && m.state.phase === 'victory') showScreen('victory');
+          else showScreen('lobby');
+          setStatus('lobby-status', m.hostOnline ? 'Connected! Waiting for host...' : 'Host is sharing link — joining...');
+          try { ws.send(JSON.stringify({ type: 'JOIN', name: APP.myName, char: APP.myChar })); } catch {}
+        } else if (m.type === 'CLIENT_MSG') {
+          if (APP.peerGrace[m.from]) {
+            clearTimeout(APP.peerGrace[m.from]);
+            delete APP.peerGrace[m.from];
+          }
+          if (m.msg && m.msg.type === 'JOIN') {
+            const existingP = APP.state.players.find(x => x.id === m.from);
+            if (existingP) {
+              if (APP.state.phase === 'lobby') {
+                existingP.name = (m.msg.name || existingP.name || 'HERO').toUpperCase().slice(0, 12);
+                if (CHARACTERS.some(c => c.id === m.msg.char)) existingP.char = m.msg.char;
+              }
+              syncState(true);
+            } else {
+              handleMsg(m.from, m.msg);
+            }
+          } else {
+            handleMsg(m.from, m.msg);
+          }
+        } else if (m.type === 'PEER_LEFT') {
+          if (APP.peerGrace[m.pid]) clearTimeout(APP.peerGrace[m.pid]);
+          APP.peerGrace[m.pid] = setTimeout(() => {
+            delete APP.peerGrace[m.pid];
+            const i = APP.state.players.findIndex(x => x.id === m.pid);
+            if (i !== -1) {
+              const wt = i === APP.state.turnIdx;
+              APP.state.players.splice(i, 1);
+              if (APP.state.turnIdx >= APP.state.players.length) APP.state.turnIdx = 0;
+              if (wt && APP.state.phase === 'playing') ensureAlive();
+              syncState(true);
+            }
+          }, 8000);
+        } else if (m.type === 'STATE') {
+          APP.state = m.state;
+          setThreeArenaTheme(APP.state.arenaId || 'meadow');
+          if (APP.state.phase === 'lobby' && APP.screen !== 'lobby' && APP.screen !== 'chars') showScreen('lobby');
+          if ((APP.state.phase === 'playing' || APP.state.phase === 'between') && APP.screen !== 'game') showScreen('game');
+          if (APP.state.phase === 'victory' && APP.screen !== 'victory') showScreen('victory');
+          renderUI();
+        } else if (m.type === 'DANGER') {
+          APP.state.danger = m.d;
+          updateDangerUI();
+        } else if (m.type === 'FX') {
+          handleFx(m.fx);
+        } else if (m.type === 'HOST_RECONNECTING') {
+          setStatus('lobby-status', 'Host switched apps — waiting...');
+        } else if (m.type === 'HOST_ONLINE') {
+          setStatus('lobby-status', 'Connected! Waiting for host...');
+          if (!APP.state.players.some(p => p.id === APP.myId) && ws.readyState === 1) {
+            try { ws.send(JSON.stringify({ type: 'JOIN', name: APP.myName, char: APP.myChar })); } catch {}
+          }
+        } else if (m.type === 'HOST_LEFT') {
+          setStatus('title-status', 'Host ended the room.', true);
+          showScreen('title');
+          cleanupNet(false);
+        }
+      };
+      const onDrop = () => {
+        if (APP.ws !== ws) return;
+        clearTimeout(connectTo);
+        if (APP.pingT) { clearInterval(APP.pingT); APP.pingT = null; }
+        if (!APP.closingIntentional) {
+          if (!settled && APP.screen === 'title') failOnce('Could not reach server — retrying...');
+          else scheduleReconnect();
+        }
+      };
+      ws.onclose = onDrop;
+      ws.onerror = onDrop;
+    }
+    function saveProf(){ APP.myName=(document.getElementById('input-name').value.trim().toUpperCase()||'HERO').slice(0,12); localStorage.setItem('pixelpop_name',APP.myName); localStorage.setItem('pixelpop_char',APP.myChar); const jn=document.getElementById('input-join-name'); if(jn)jn.value=APP.myName; }
+    function hostRoom(){
+      saveProf();
+      cleanupNet(false);
+      APP.mode = 'online';
+      APP.isHost = true;
+      setStatus('title-status', 'Creating room...');
+      const att = (n = 0) => {
+        const code = genCode();
+        APP.roomCode = code;
+        connectRelay('host', code, (msg) => {
+          if (msg === 'ROOM_TAKEN' && n < 5) att(n + 1);
+          else {
+            cleanupNet(false);
+            setStatus('title-status', msg === 'ROOM_TAKEN' ? 'Could not allocate room code — try again!' : msg, true);
+          }
+        });
+      };
+      att(0);
+    }
+    function joinRoom(raw){
+      const code = (raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+      if (code.length !== 4) {
+        setStatus('join-modal-status', 'Enter 4-letter code!', true);
+        setStatus('title-status', 'Enter 4-letter code!', true);
+        return;
+      }
+      const jn = document.getElementById('input-join-name');
+      const modalEl = document.getElementById('modal-join');
+      if (jn && (jn.value.trim() || (modalEl && !modalEl.classList.contains('hidden')))) {
+        const cleaned = (jn.value.trim().toUpperCase() || 'HERO').slice(0, 12);
+        APP.myName = cleaned;
+        document.getElementById('input-name').value = cleaned;
+        localStorage.setItem('pixelpop_name', cleaned);
+      } else {
+        saveProf();
+      }
+      setStatus('join-modal-status', 'Connecting to ' + code + '...');
+      setStatus('title-status', 'Connecting to ' + code + '...');
+      cleanupNet(false);
+      APP.mode = 'online';
+      APP.isHost = false;
+      APP.roomCode = code;
+      connectRelay('guest', code, (msg) => {
+        setStatus('join-modal-status', msg, true);
+        setStatus('title-status', msg, true);
+        cleanupNet(false);
+      });
+    }
+    function startSolo(){ saveProf(); cleanupNet(false); APP.mode='solo'; APP.isHost=true; APP.myId='local-host'; APP.roomCode='SOLO'; APP.state.players=[mkP(APP.myId,APP.myName,APP.myChar)]; for(let i=0;i<3;i++)addBot(); showScreen('lobby'); setStatus('lobby-status','Tap START GAME!'); syncState(true); }
     function addBot(){ if(!APP.isHost||APP.state.players.length>=8)return; const uc=new Set(APP.state.players.map(p=>p.char)),fr=CHARACTERS.filter(c=>!uc.has(c.id)),ch=(fr.length?fr:CHARACTERS)[Math.floor(Math.random()*(fr.length||CHARACTERS.length))].id,un=new Set(APP.state.players.map(p=>p.name)),nm=BOT_NAMES.find(n=>!un.has(n))||('BOT'+APP.state.players.length); APP.state.players.push(mkP('bot-'+Math.random().toString(36).slice(2,6),nm,ch,true)); syncState(true); }
 
     let toastT=null, calloutT=null;
@@ -11153,18 +11400,71 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
       document.getElementById('btn-back-lobby').classList.toggle('hidden',!APP.isHost);
     }
 
+    function copyText(str, okMsg){
+      const done = () => setStatus('lobby-status', okMsg);
+      const fallback = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = str;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, str.length);
+          document.execCommand('copy');
+          ta.remove();
+          done();
+        } catch {
+          setStatus('lobby-status', str);
+        }
+      };
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(str).then(done).catch(fallback);
+      } else {
+        fallback();
+      }
+    }
+
     document.getElementById('input-name').value = APP.myName;
+    document.getElementById('input-join-name').value = APP.myName;
+    document.getElementById('input-name').addEventListener('input', (e) => {
+      document.getElementById('input-join-name').value = e.target.value;
+    });
     updateHeroLabel();
     const urlR = new URLSearchParams(location.search).get('room');
-    if (urlR) { document.getElementById('input-code').value = urlR.toUpperCase().slice(0,4); document.getElementById('modal-join').classList.remove('hidden'); }
+    if (urlR) {
+      const cleanedR = urlR.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+      document.getElementById('input-code').value = cleanedR;
+      document.getElementById('input-join-name').value = APP.myName;
+      setStatus('join-modal-status', '');
+      document.getElementById('modal-join').classList.remove('hidden');
+      setTimeout(() => {
+        const focusId = APP.myName === 'HERO' ? 'input-join-name' : 'btn-join-go';
+        const fel = document.getElementById(focusId);
+        if (fel) fel.focus();
+      }, 40);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !APP.closingIntentional && APP.mode === 'online' && APP.roomCode && APP.screen !== 'title' && APP.wsRole && (!APP.ws || APP.ws.readyState > 1)) {
+        connectRelay(APP.wsRole, APP.roomCode, () => {});
+      }
+    });
+    window.addEventListener('online', () => {
+      if (!APP.closingIntentional && APP.mode === 'online' && APP.roomCode && APP.screen !== 'title' && APP.wsRole && (!APP.ws || APP.ws.readyState > 1)) {
+        connectRelay(APP.wsRole, APP.roomCode, () => {});
+      }
+    });
     document.getElementById('btn-open-chars').onclick=()=>{SFX.click();showScreen('chars');};
     document.getElementById('title-hero-canvas').onclick=()=>{SFX.click();showScreen('chars');};
     document.getElementById('btn-lobby-chars').onclick=()=>{SFX.click();showScreen('chars');};
     document.getElementById('btn-chars-done').onclick=()=>{SFX.click();showScreen(APP.prevScreen||'title');};
-    document.getElementById('btn-open-join').onclick=()=>{SFX.click();document.getElementById('modal-join').classList.remove('hidden');setTimeout(()=>document.getElementById('input-code').focus(),40);};
-    document.getElementById('btn-join-cancel').onclick=()=>document.getElementById('modal-join').classList.add('hidden');
+    document.getElementById('btn-open-join').onclick=()=>{SFX.click();document.getElementById('input-join-name').value=APP.myName;setStatus('join-modal-status','');document.getElementById('modal-join').classList.remove('hidden');setTimeout(()=>document.getElementById('input-code').focus(),40);};
+    document.getElementById('btn-join-cancel').onclick=()=>{setStatus('join-modal-status','');document.getElementById('modal-join').classList.add('hidden');};
     document.getElementById('btn-join-go').onclick=()=>{ensureA();joinRoom(document.getElementById('input-code').value);};
-    document.getElementById('input-code').onkeydown=e=>{if(e.key==='Enter')joinRoom(e.target.value);};
+    document.getElementById('input-join-name').onkeydown=e=>{if(e.key==='Enter'){ensureA();joinRoom(document.getElementById('input-code').value);}};
+    document.getElementById('input-code').onkeydown=e=>{if(e.key==='Enter'){ensureA();joinRoom(e.target.value);}};
     document.getElementById('btn-host').onclick=()=>{ensureA();SFX.click();hostRoom();};
     document.getElementById('btn-solo').onclick=()=>{ensureA();SFX.click();startSolo();};
     document.getElementById('btn-add-bot').onclick=()=>{SFX.click();addBot();};
@@ -11182,8 +11482,8 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
     document.querySelectorAll('#lobby-arena-picker .arena-opt').forEach(opt=>{
       opt.onclick=()=>{if(!APP.isHost)return;SFX.click();APP.state.settings.arena=opt.dataset.arena||'meadow';syncState(true);};
     });
-    document.getElementById('btn-copy-code').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(APP.roomCode);setStatus('lobby-status',`Copied ${APP.roomCode}`);};
-    document.getElementById('btn-copy-link').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(`${location.origin}${location.pathname}?room=${APP.roomCode}`);setStatus('lobby-status','Link copied!');};
+    document.getElementById('btn-copy-code').onclick=()=>copyText(APP.roomCode,`Copied ${APP.roomCode}`);
+    document.getElementById('btn-copy-link').onclick=()=>copyText(`${location.origin}${location.pathname}?room=${APP.roomCode}`,'Link copied!');
     const subAns=()=>{const i=document.getElementById('input-answer'),v=i.value.trim();if(!v)return;ensureA();sendHost({type:'SUBMIT',word:v});i.value='';};
     document.getElementById('btn-submit').onclick=subAns;
     document.getElementById('input-answer').onkeydown=e=>{if(e.key==='Enter')subAns();};
@@ -11191,7 +11491,7 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
     document.querySelectorAll('.emote-btn').forEach(b=>b.onclick=()=>sendHost({type:'EMOTE',emote:b.dataset.emote}));
     document.getElementById('btn-rematch').onclick=startMatch;
     document.getElementById('btn-back-lobby').onclick=()=>{APP.state.phase='lobby';showScreen('lobby');syncState(true);};
-    document.getElementById('btn-back-top').onclick=()=>{SFX.click();if(APP.screen==='chars')showScreen(APP.prevScreen||'title');else{cleanupNet();APP.state.phase='lobby';showScreen('title');}};
+    document.getElementById('btn-back-top').onclick=()=>{SFX.click();if(APP.screen==='chars')showScreen(APP.prevScreen||'title');else{cleanupNet(true);APP.state.phase='lobby';showScreen('title');}};
     document.getElementById('btn-mute').onclick=()=>{sfxOn=!sfxOn;document.getElementById('btn-mute').textContent=sfxOn?'SFX ON':'SFX OFF';};
 
     // Mobile soft-keyboard compact toggle via visualViewport
