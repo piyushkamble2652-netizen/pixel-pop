@@ -2570,12 +2570,12 @@ body:has(#screen-game:not(.hidden)) #btn-mute {
 body[data-arena="magic"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.14; }
 body[data-arena="night"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.16; }
   </style>
-  <script src="data/kb_geo.js"></script>
-  <script src="data/kb_brands.js"></script>
-  <script src="data/kb_nature_science.js"></script>
-  <script src="data/kb_food.js"></script>
-  <script src="data/kb_popculture.js"></script>
-  <script src="data/kb_everyday.js"></script>
+  <script src="data/kr_everyday.js"></script>
+  <script src="data/kr_pop.js"></script>
+  <script src="data/kr_world.js"></script>
+  <script src="data/kr_food.js"></script>
+  <script src="data/kr_nature.js"></script>
+  <script src="data/kr_brands.js"></script>
   <script src="data/matcher.js"></script>
   <script src="data/question_bank.js"></script>
   <script src="data/arena_magic.js"></script>
@@ -2660,13 +2660,13 @@ body[data-arena="night"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.16; 
         <label>HEARTS: <select id="opt-hearts"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select></label>
         <label>FUSE: <select id="opt-fuse"><option value="hidden" selected>Hidden</option><option value="visible">Visible</option></select></label>
         <label>PACK: <select id="opt-pack">
-          <option value="all" selected>All (1400+)</option>
-          <option value="world">World &amp; Geo</option>
-          <option value="brands">Global Brands</option>
-          <option value="food">World Food</option>
-          <option value="nature">Nature &amp; Sci</option>
-          <option value="pop">Pop Culture</option>
+          <option value="all" selected>All (Krillion)</option>
           <option value="everyday">Everyday &amp; Clever</option>
+          <option value="pop">Movies, TV &amp; Pop</option>
+          <option value="world">World &amp; Geo</option>
+          <option value="food">Food &amp; Drink</option>
+          <option value="nature">Nature &amp; Science</option>
+          <option value="brands">Brands &amp; Logos</option>
         </select></label>
       </div>
       <div style="display:flex;justify-content:center;"><button id="btn-start" class="btn btn-green" style="width:100%;max-width:300px;">START GAME</button></div>
@@ -9971,7 +9971,8 @@ const BASE_CATEGORIES = [
       if(window.PP_BANK&&APP.state.catId&&window.PP_BANK.byId.has(APP.state.catId)){
         const p=window.PP_BANK.byId.get(APP.state.catId);
         const nm=window.PP_MATCHER?window.PP_MATCHER.norm:norm;
-        av=(p.entries||[]).map(e=>Array.isArray(e)?{word:e[0],n:nm(e[0]),tier:e[1]||'common'}:{word:e.word||e.canonical||e.name,n:nm(e.word||e.canonical||e.name),tier:e.tier||'common'}).filter(e=>e.word&&!usedKeys.has(e.n));
+        const rawEntries=window.PP_BANK.getEntries?window.PP_BANK.getEntries(APP.state.catId):(p.entries||[]);
+        av=rawEntries.map(e=>Array.isArray(e)?{word:e[0],n:nm(e[0]),tier:e[1]||'common'}:{word:e.word||e.canonical||e.name,n:nm(e.word||e.canonical||e.name),tier:e.tier||'common'}).filter(e=>e.word&&!usedKeys.has(e.n));
       } else {
         av=CATS[APP.state.catIdx].entries.filter(e=>!usedKeys.has(e.n));
       }
