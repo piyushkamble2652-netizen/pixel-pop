@@ -13,9 +13,186 @@ const textEncoder = new TextEncoder();
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
+
+const JUDGE_TIERS = new Set(["common", "uncommon", "rare", "deep", "mythic"]);
+const JUDGE_SYSTEM_PROMPT =
+  "You are the strict-but-fair answer judge and semantic autocorrect engine for a Krillion / Puffer Party word trivia game. Given a prompt, a player's typed answer, and optional reference answers, return ONLY a valid JSON object: {\"ok\":boolean,\"canonical\":\"string\",\"tier\":\"common\"|\"uncommon\"|\"rare\"|\"deep\"|\"mythic\",\"corrected\":boolean}. Rules: (1) Accept genuinely valid real-world answers including global/Indian items, slang, informal phrasing, abbreviations, typos, or descriptive synonyms (e.g. 'water purifier mechanic' -> 'RO Technician', 'bttf' -> 'Back to the Future', 'ac guy' -> 'HVAC Technician', 'spidey' -> 'Spider-Man'). (2) If the answer means the same thing as an item in reference answers, set canonical to that exact reference spelling so duplicates are caught. (3) Strictly reject gibberish, wrong-category guesses, vague meta-words ('anything','something','thing','stuff'), or answers violating explicit prompt constraints (starting/ending letter, word count, exclusions). (4) Pick fair rarity tier: common (obvious top picks), uncommon (solid), rare (clever/specific), deep (niche), mythic (obscure gem).";
+
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest("SHA-256", textEncoder.encode(str));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function parseJudgeJson(aiRes) {
+  if (!aiRes) return null;
+  if (typeof aiRes === "object") {
+    if (aiRes.response && typeof aiRes.response === "object" && !Array.isArray(aiRes.response)) {
+      return aiRes.response;
+    }
+    if (typeof aiRes.ok === "boolean") return aiRes;
+  }
+  const rawText = typeof aiRes === "string"
+    ? aiRes
+    : (typeof aiRes?.response === "string"
+        ? aiRes.response
+        : (typeof aiRes?.choices?.[0]?.message?.content === "string"
+            ? aiRes.choices[0].message.content
+            : ""));
+  if (typeof rawText !== "string" || !rawText.trim()) return null;
+  const cleaned = rawText
+    .replace(/```(?:json)?/gi, "")
+    .replace(/```/g, "")
+    .trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) return null;
+  return safeParseJson(cleaned.slice(start, end + 1));
+}
+
+async function handleJudge(request, env, ctx) {
+  try {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return jsonResponse({ ok: false }, 200);
+    }
+
+    const { prompt, answer, usedCanonicals = [], sampleAnswers = [] } = body;
+    if (typeof prompt !== "string" || typeof answer !== "string") {
+      return jsonResponse({ ok: false }, 200);
+    }
+
+    const trimmedPrompt = prompt.trim();
+    const trimmedAnswer = answer.trim();
+    if (
+      trimmedPrompt.length < 3 ||
+      trimmedPrompt.length > 260 ||
+      trimmedAnswer.length < 2 ||
+      trimmedAnswer.length > 80
+    ) {
+      return jsonResponse({ ok: false }, 200);
+    }
+
+    if (
+      !/[a-zA-Z0-9]{2}/.test(trimmedAnswer) ||
+      /(.)\1{5,}/i.test(trimmedAnswer)
+    ) {
+      return jsonResponse({ ok: false }, 200);
+    }
+
+    const normPrompt = trimmedPrompt.toLowerCase().replace(/\s+/g, " ");
+    const normAns = trimmedAnswer.toLowerCase().replace(/\s+/g, " ");
+    const hexHash = await sha256Hex(normPrompt + "|" + normAns);
+    const cacheUrl = "https://judge-cache.local/v1/" + hexHash;
+    const cacheReq = new Request(cacheUrl, { method: "GET" });
+
+    const cache = typeof caches !== "undefined" ? caches.default : null;
+    if (cache) {
+      const cached = await cache.match(cacheReq);
+      if (cached) {
+        const cachedBody = await cached.text();
+        return new Response(cachedBody, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "public, max-age=86400",
+            ...CORS_HEADERS,
+          },
+        });
+      }
+    }
+
+    if (!env.AI) {
+      return jsonResponse({ ok: false, fallback: true }, 200);
+    }
+
+    const usedList = Array.isArray(usedCanonicals) ? usedCanonicals.slice(0, 15) : [];
+    const sampleList = Array.isArray(sampleAnswers) ? sampleAnswers.slice(0, 20) : [];
+    const refSet = new Set();
+    for (const item of [...usedList, ...sampleList]) {
+      if (typeof item === "string") {
+        const s = item.trim();
+        if (s && s.length <= 60) {
+          refSet.add(s);
+          if (refSet.size >= 30) break;
+        }
+      }
+    }
+    const refs = Array.from(refSet);
+
+    const userContent =
+      `Prompt: ${trimmedPrompt}\n` +
+      `Answer: ${trimmedAnswer}` +
+      (refs.length > 0 ? `\nReference answers: ${refs.join(", ")}` : "");
+
+    const messages = [
+      { role: "system", content: JUDGE_SYSTEM_PROMPT },
+      { role: "user", content: userContent },
+    ];
+
+    let aiRes;
+    try {
+      aiRes = await env.AI.run("@cf/meta/llama-4-scout-17b-16e-instruct", {
+        messages,
+        temperature: 0,
+        max_tokens: 96,
+      });
+    } catch {
+      aiRes = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+        messages,
+        temperature: 0,
+        max_tokens: 96,
+      });
+    }
+
+    const parsed = parseJudgeJson(aiRes);
+    if (!parsed || typeof parsed !== "object" || typeof parsed.ok !== "boolean") {
+      return jsonResponse({ ok: false, fallback: true }, 200);
+    }
+
+    let payload;
+    if (parsed.ok === true) {
+      const canonical = typeof parsed.canonical === "string" ? parsed.canonical.trim() : "";
+      if (!canonical || canonical.length > 60) {
+        return jsonResponse({ ok: false, fallback: true }, 200);
+      }
+      const tier =
+        typeof parsed.tier === "string" && JUDGE_TIERS.has(parsed.tier)
+          ? parsed.tier
+          : "rare";
+      const corrected = Boolean(parsed.corrected);
+      payload = { ok: true, canonical, tier, corrected };
+    } else {
+      payload = { ok: false };
+    }
+
+    const resp = new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "public, max-age=86400",
+        ...CORS_HEADERS,
+      },
+    });
+
+    if (cache) {
+      const putPromise = cache.put(cacheReq, resp.clone());
+      if (ctx?.waitUntil) {
+        ctx.waitUntil(putPromise);
+      } else {
+        await putPromise;
+      }
+    }
+
+    return resp;
+  } catch {
+    return jsonResponse({ ok: false, fallback: true }, 200);
+  }
+}
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -37,7 +214,7 @@ function safeParseJson(str) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
@@ -46,6 +223,10 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/health") {
       return jsonResponse({ ok: true, service: "pixel-pop-relay" }, 200);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/judge") {
+      return handleJudge(request, env, ctx);
     }
 
     if (request.method === "GET" && url.pathname === "/ws") {

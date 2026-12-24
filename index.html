@@ -9897,6 +9897,7 @@ const BASE_CATEGORIES = [
     // 5. STATE, MULTIPLAYER (Cloudflare WS Relay), CIRCULAR RING ARENA & UI
     // =========================================================================
     const RELAY_WS_URL = 'wss://pixel-pop-relay.axiom-co.workers.dev/ws';
+    const JUDGE_API_URL = 'https://pixel-pop-relay.axiom-co.workers.dev/api/judge';
     const CLIENT_PID = (() => {
       try {
         const saved = sessionStorage.getItem('pixelpop_pid');
@@ -9913,7 +9914,7 @@ const BASE_CATEGORIES = [
       myChar:localStorage.getItem('pixelpop_char')||'cyber', hoveredChar:null,
       ws:null, wsRetry:0, wsRetryT:null, pingT:null, peerGrace:{}, closingIntentional:false, wsRole:null,
       state:{ phase:'lobby', round:1, catIdx:0, catId:'', catPack:'', catName:'', catPrompt:'', catPlaceholder:'', used:[], players:[], turnIdx:0, danger:0, winnerId:null, arenaId:'meadow', settings:{startHearts:3,fuseMode:'hidden',arena:'meadow',pack:'all'} },
-      fuseRem:15, passes:0, botT:0, betweenT:0, tickA:0, lastBc:0, lastD:-1, recentCats:[]
+      fuseRem:15, passes:0, botT:0, betweenT:0, tickA:0, lastBc:0, lastD:-1, recentCats:[], judging:false
     };
     const BOT_NAMES=['BEEP','PIXEL','CRUMB','SPROUT','GOBBO','MOCHI','WIZZY','SPARK'];
     const genCode=()=>Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
@@ -9984,7 +9985,8 @@ const BASE_CATEGORIES = [
       if(!pool.length)pool=av;
       processSubmit(c.id,pool[Math.floor(Math.random()*pool.length)].word);
     }
-    function processSubmit(pid,raw){
+    async function processSubmit(pid,raw){
+      if(APP.judging)return;
       if(APP.state.phase!=='playing')return;
       const c=APP.state.players[APP.state.turnIdx];
       if(!c||c.id!==pid||!c.alive||!norm(raw))return;
@@ -9993,8 +9995,76 @@ const BASE_CATEGORIES = [
       if(window.PP_BANK&&APP.state.catId&&typeof window.PP_BANK.check==='function'){
         res=window.PP_BANK.check(APP.state.catId,raw,usedKeys);
         if(res.status==='used'){emitFx({kind:'USED',text:'ALREADY USED! ('+res.canonical.toUpperCase()+')'});return;}
-        if(res.status==='close'){emitFx({kind:'MISS',text:'SO CLOSE — CHECK SPELLING!'});return;}
-        if(res.status==='miss'){emitFx({kind:'MISS',text:'NOT ACCEPTED!'});return;}
+        if(res.status==='close'||res.status==='miss'){
+          const localStatus=res.status;
+          const nRaw=norm(raw);
+          if(!c.isBot&&nRaw.length>=2&&APP.state.catPrompt){
+            const snapRound=APP.state.round, snapTurn=APP.state.turnIdx, snapPid=c.id;
+            const usedCanonicals=APP.state.used.map(u=>u.word).slice(0,40);
+            const rawEntries=(window.PP_BANK.getEntries?window.PP_BANK.getEntries(APP.state.catId):[])||[];
+            const nmFn=window.PP_MATCHER?window.PP_MATCHER.norm:norm;
+            const rawWords=nRaw.split(' ').filter(w=>w.length>=3);
+            const sampleAnswers=[], seenSample=new Set();
+            const addSample=w=>{
+              const s=String(w||'').trim();
+              if(!s||seenSample.has(s)||sampleAnswers.length>=30)return;
+              seenSample.add(s);
+              sampleAnswers.push(s);
+            };
+            let sharedCount=0;
+            for(const e of rawEntries){
+              if(sharedCount>=12||sampleAnswers.length>=30)break;
+              const w=Array.isArray(e)?e[0]:(e&&(e.word||e.canonical||e.name));
+              if(!w)continue;
+              const nw=nmFn(w);
+              if(rawWords.some(rw=>nw.includes(rw))){addSample(w);sharedCount++;}
+            }
+            for(const t of ['common','uncommon','rare']){
+              for(const e of rawEntries){
+                if(sampleAnswers.length>=30)break;
+                const w=Array.isArray(e)?e[0]:(e&&(e.word||e.canonical||e.name));
+                const tier=Array.isArray(e)?(e[1]||'common'):(e&&e.tier||'common');
+                if(w&&tier===t)addSample(w);
+              }
+            }
+            for(const e of rawEntries){
+              if(sampleAnswers.length>=30)break;
+              const w=Array.isArray(e)?e[0]:(e&&(e.word||e.canonical||e.name));
+              if(w)addSample(w);
+            }
+            let ai=null;
+            APP.judging=true;
+            try{
+              const resp=await fetch(JUDGE_API_URL,{
+                method:'POST',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({prompt:APP.state.catPrompt,answer:raw.trim(),usedCanonicals,sampleAnswers}),
+                signal:(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)?AbortSignal.timeout(6500):undefined
+              });
+              if(resp&&resp.ok)ai=await resp.json();
+            }catch{}finally{
+              APP.judging=false;
+            }
+            if(APP.state.phase!=='playing'||APP.state.round!==snapRound||APP.state.turnIdx!==snapTurn||!APP.state.players[APP.state.turnIdx]||APP.state.players[APP.state.turnIdx].id!==snapPid)return;
+            if(ai&&ai.ok===true&&ai.canonical){
+              const ck=nmFn(ai.canonical);
+              if(usedKeys.has(ck)){emitFx({kind:'USED',text:'ALREADY USED! ('+ai.canonical.toUpperCase()+')'});return;}
+              res={
+                status:'ok',
+                canonical:String(ai.canonical).trim(),
+                canonicalKey:ck,
+                tier:(TIERS&&TIERS[ai.tier])?ai.tier:'rare',
+                corrected:Boolean(ai.corrected||ck!==nmFn(raw))
+              };
+            }else{
+              emitFx({kind:'MISS',text:localStatus==='close'?'SO CLOSE — CHECK SPELLING!':'NOT ACCEPTED!'});
+              return;
+            }
+          }else{
+            emitFx({kind:'MISS',text:localStatus==='close'?'SO CLOSE — CHECK SPELLING!':'NOT ACCEPTED!'});
+            return;
+          }
+        }
       } else {
         const m=checkAns(APP.state.catIdx,raw);
         if(!m){emitFx({kind:'MISS',text:'NOT ON LIST!'});return;}
@@ -10030,6 +10100,7 @@ const BASE_CATEGORIES = [
     function hostTick(dt){
       if(!APP.isHost)return;
       if(APP.state.phase==='playing'){
+        if(APP.judging)return;
         APP.fuseRem-=dt;
         const r=Math.max(0,Math.min(1,1-APP.fuseRem/TURN_FUSE_SEC));
         APP.state.danger=r;

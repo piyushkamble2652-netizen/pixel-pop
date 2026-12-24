@@ -33,9 +33,9 @@ const PACKS = ['everyday', 'pop', 'world', 'food', 'nature', 'brands'];
 const MIN_ANSWERS_PER_PROMPT = 12;
 const LONG_ANSWER_THRESHOLD = 42;
 const LONG_ANSWER_PROMPT_MIN = 25;
-const MAX_SINGLE_COMMON_TIER = 120;
-const MAX_MYTHIC_TIER = 40;
-const MAX_TOTAL_ANSWERS = 200;
+const MAX_SINGLE_COMMON_TIER = 220;
+const MAX_MYTHIC_TIER = 50;
+const MAX_TOTAL_ANSWERS = 380;
 
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -194,6 +194,50 @@ function answerCleanlinessCompare(a, b) {
   if (a.length !== b.length) return a.length - b.length;
   if (aParen !== bParen) return aParen - bParen;
   return a.localeCompare(b);
+}
+
+function selectBalancedByFirstLetter(items, limit) {
+  if (limit <= 0) return [];
+  if (items.length <= limit) return items;
+
+  const buckets = new Map();
+  for (const item of items) {
+    const ch = String(item).trim().charAt(0).toLowerCase();
+    const key = /^[a-z]$/.test(ch) ? ch : '#';
+    let list = buckets.get(key);
+    if (!list) {
+      list = [];
+      buckets.set(key, list);
+    }
+    list.push(item);
+  }
+
+  for (const list of buckets.values()) {
+    list.sort(answerCleanlinessCompare);
+  }
+
+  const keys = Array.from(buckets.keys()).sort((a, b) => {
+    if (a === '#') return 1;
+    if (b === '#') return -1;
+    return a.localeCompare(b);
+  });
+
+  const selected = [];
+  let round = 0;
+  while (selected.length < limit) {
+    let added = false;
+    for (const key of keys) {
+      const list = buckets.get(key);
+      if (round < list.length) {
+        selected.push(list[round]);
+        added = true;
+        if (selected.length >= limit) break;
+      }
+    }
+    if (!added) break;
+    round++;
+  }
+  return selected;
 }
 
 // ---------------------------------------------------------------------------
@@ -889,7 +933,7 @@ function mergeAndNormalize(rawPrompts) {
       tiers[c.tier].push(c.text);
     }
 
-    // Keep 100% of common (0), uncommon (1), rare (2) — cap extreme outliers > 120
+    // Keep 100% of common (0), uncommon (1), rare (2) — cap extreme outliers > MAX_SINGLE_COMMON_TIER
     for (let t = 0; t <= 2; t++) {
       if (tiers[t].length > MAX_SINGLE_COMMON_TIER) {
         tiers[t].sort(answerCleanlinessCompare);
@@ -897,18 +941,17 @@ function mergeAndNormalize(rawPrompts) {
       }
     }
 
-    // Keep up to 40 mythic (4) answers
+    // Keep up to MAX_MYTHIC_TIER mythic (4) answers
     if (tiers[4].length > MAX_MYTHIC_TIER) {
       tiers[4].sort(answerCleanlinessCompare);
       tiers[4] = tiers[4].slice(0, MAX_MYTHIC_TIER);
     }
 
-    // Fill remaining budget up to 200 total answers with cleanest/shortest deep (3) answers
+    // Fill remaining budget up to MAX_TOTAL_ANSWERS with A-Z balanced deep (3) answers
     const usedWithoutDeep = tiers[0].length + tiers[1].length + tiers[2].length + tiers[4].length;
     const deepBudget = Math.max(0, MAX_TOTAL_ANSWERS - usedWithoutDeep);
     if (tiers[3].length > deepBudget) {
-      tiers[3].sort(answerCleanlinessCompare);
-      tiers[3] = tiers[3].slice(0, deepBudget);
+      tiers[3] = selectBalancedByFirstLetter(tiers[3], deepBudget);
     }
 
     const totalCount =

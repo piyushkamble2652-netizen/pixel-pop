@@ -93,6 +93,176 @@
 
   var VOWELS = { a: true, e: true, i: true, o: true, u: true };
 
+  var STOPWORDS = new Set([
+    'the', 'a', 'an', 'of', 'in', 'on', 'at', 'to', 'for', 'and', 'or', 'with', 'by'
+  ]);
+
+  var SLANG_PAIRS = [
+    ['tv', 'television'],
+    ['fridge', 'refrigerator'],
+    ['ac', 'air conditioner'],
+    ['specs', 'glasses'],
+    ['xmas', 'christmas'],
+    ['veggie', 'vegetable'],
+    ['choco', 'chocolate'],
+    ['choc', 'chocolate'],
+    ['doc', 'doctor'],
+    ['vet', 'veterinarian'],
+    ['cop', 'police officer'],
+    ['cab', 'taxi'],
+    ['nyc', 'new york city'],
+    ['la', 'los angeles'],
+    ['usa', 'united states'],
+    ['us', 'united states'],
+    ['uk', 'united kingdom'],
+    ['uae', 'united arab emirates'],
+    ['bttf', 'back to the future'],
+    ['lotr', 'lord of the rings'],
+    ['hp', 'harry potter'],
+    ['got', 'game of thrones'],
+    ['spidey', 'spider man'],
+    ['bball', 'basketball'],
+    ['vball', 'volleyball'],
+    ['fball', 'football'],
+    ['bbq', 'barbecue'],
+    ['mac n cheese', 'macaroni and cheese'],
+    ['pbj', 'peanut butter and jelly'],
+    ['ro technician', 'water purifier mechanic'],
+    ['ro mechanic', 'water purifier mechanic'],
+    ['fridge mechanic', 'refrigerator technician'],
+    ['ac guy', 'hvac technician'],
+    ['ac mechanic', 'hvac technician'],
+    ['wifi', 'wi fi'],
+    ['cell', 'cell phone'],
+    ['mic', 'microphone'],
+    ['pic', 'picture'],
+    ['photo', 'photograph'],
+    ['bike', 'bicycle'],
+    ['moto', 'motorcycle']
+  ];
+
+  // Build bidirectional canonical synonym map (longest phrase first).
+  // Applied only as an extra indexed/lookup variant; never alters norm() output.
+  var SLANG_SYNONYMS = (function buildSlangMap() {
+    var parent = Object.create(null);
+    function find(x) {
+      if (!(x in parent)) parent[x] = x;
+      while (parent[x] !== x) {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+      }
+      return x;
+    }
+    function union(a, b) {
+      var ra = find(a);
+      var rb = find(b);
+      if (ra === rb) return;
+      // Prefer longer canonical phrase (then lexicographical) for stability
+      if (rb.length > ra.length || (rb.length === ra.length && rb < ra)) {
+        parent[ra] = rb;
+      } else {
+        parent[rb] = ra;
+      }
+    }
+
+    for (var i = 0; i < SLANG_PAIRS.length; i++) {
+      var p = SLANG_PAIRS[i];
+      union(p[0], p[1]);
+    }
+
+    var map = Object.create(null);
+    var keys = Object.keys(parent);
+    var maxLen = 1;
+    for (var j = 0; j < keys.length; j++) {
+      var k = keys[j];
+      var rootKey = find(k);
+      map[k] = rootKey;
+      var wc = k.split(' ').length;
+      if (wc > maxLen) maxLen = wc;
+    }
+
+    return { map: map, maxPhraseLen: maxLen };
+  })();
+
+  function contentTokens(normStr) {
+    if (!normStr) return [];
+    var parts = normStr.split(' ');
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var tok = parts[i];
+      if (tok && !STOPWORDS.has(tok)) {
+        out.push(tok);
+      }
+    }
+    return out;
+  }
+
+  function sortedTokenKey(normStr) {
+    var toks = contentTokens(normStr);
+    if (toks.length === 0) return '';
+    return toks.slice().sort().join(' ');
+  }
+
+  /**
+   * Expand known slang/abbreviations using longest-phrase-first left-to-right scan.
+   * Does not modify norm(); returns canonicalized synonym form.
+   */
+  function synonymExpand(normStr) {
+    if (!normStr) return '';
+    var map = SLANG_SYNONYMS.map;
+    if (map[normStr]) return map[normStr];
+
+    var tokens = normStr.split(' ');
+    var n = tokens.length;
+    var maxLen = SLANG_SYNONYMS.maxPhraseLen;
+    var out = [];
+    var changed = false;
+
+    for (var i = 0; i < n; ) {
+      var matched = false;
+      var limit = Math.min(maxLen, n - i);
+      for (var l = limit; l >= 1; l--) {
+        var phrase = l === 1 ? tokens[i] : tokens.slice(i, i + l).join(' ');
+        var mapped = map[phrase];
+        if (mapped) {
+          var mParts = mapped.split(' ');
+          for (var m = 0; m < mParts.length; m++) {
+            out.push(mParts[m]);
+          }
+          if (mapped !== phrase) changed = true;
+          i += l;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        out.push(tokens[i]);
+        i++;
+      }
+    }
+
+    return changed ? out.join(' ') : normStr;
+  }
+
+  function extractVariantForms(origText, isAlias) {
+    var list = [{ text: origText, isAlias: isAlias }];
+    // Parenthetical-stripped variant: e.g. "Spider-Man (2002)" -> "Spider-Man"
+    var noParen = origText.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (noParen && noParen !== origText) {
+      list.push({ text: noParen, isAlias: true });
+    }
+    // Colon-subtitle-stripped variant: e.g. "Avengers: Endgame" -> "Endgame" (>= 5 chars)
+    var colonIdx = origText.indexOf(':');
+    if (colonIdx !== -1) {
+      var afterColon = origText.slice(colonIdx + 1).replace(/\([^)]*\)/g, ' ').trim();
+      var afterNorm = norm(afterColon);
+      if (afterNorm && afterNorm.length >= 5) {
+        list.push({ text: afterColon, isAlias: true });
+      }
+    }
+    return list;
+  }
+
   var TIER_INFO = {
     1: { tier: 'common', rank: 1, pts: 10 },
     2: { tier: 'uncommon', rank: 2, pts: 30 },
@@ -300,10 +470,15 @@
     var exactMap = new Map();
     var joinedMap = new Map();
     var stemMap = new Map();
+    var sortedTokenMap = new Map();
+    var synonymMap = new Map();
+    var synonymSortedMap = new Map();
+    var tokenInv = new Map();
     var phoneticMap = new Map();
     var byCanonical = new Map();
     var forms = [];
     var seenForms = new Set();
+    var seenTokenSets = new Set();
 
     var entries = (promptObj && promptObj.entries) || [];
     for (var i = 0; i < entries.length; i++) {
@@ -343,13 +518,21 @@
         byCanonical.set(canonicalKey, canonicalMeta);
       }
 
-      var allForms = [{ text: canonical, isAlias: false }];
+      var seedForms = [{ text: canonical, isAlias: false }];
       if (Array.isArray(aliases)) {
         for (var a = 0; a < aliases.length; a++) {
-          if (aliases[a]) allForms.push({ text: String(aliases[a]), isAlias: true });
+          if (aliases[a]) seedForms.push({ text: String(aliases[a]), isAlias: true });
         }
       } else if (typeof aliases === 'string' && aliases) {
-        allForms.push({ text: aliases, isAlias: true });
+        seedForms.push({ text: aliases, isAlias: true });
+      }
+
+      var allForms = [];
+      for (var sf = 0; sf < seedForms.length; sf++) {
+        var expanded = extractVariantForms(seedForms[sf].text, seedForms[sf].isAlias);
+        for (var ef = 0; ef < expanded.length; ef++) {
+          allForms.push(expanded[ef]);
+        }
       }
 
       for (var f = 0; f < allForms.length; f++) {
@@ -377,6 +560,54 @@
         setPreferred(joinedMap, nj, rec);
         setPreferred(stemMap, ns, rec);
         setPreferred(stemMap, nsj, rec);
+
+        // Order-independent exact matching key (sorted non-stopword tokens)
+        var cToks = contentTokens(nf);
+        if (cToks.length >= 2) {
+          var sKey = cToks.slice().sort().join(' ');
+          setPreferred(sortedTokenMap, sKey, rec);
+
+          // Inverted index for safe multi-word token overlap
+          var tokDedup = sKey + '\0' + canonicalKey;
+          if (!seenTokenSets.has(tokDedup)) {
+            seenTokenSets.add(tokDedup);
+            var uniqueToks = new Set(cToks);
+            var tokEntry = {
+              tokens: uniqueToks,
+              size: uniqueToks.size,
+              canonical: canonical,
+              canonicalKey: canonicalKey,
+              tier: tInfo.tier,
+              tierRank: tInfo.rank,
+              pts: tInfo.pts,
+              origForm: origForm,
+              isAlias: isAlias
+            };
+            uniqueToks.forEach(function (tok) {
+              if (tok.length < 3) return;
+              var tBucket = tokenInv.get(tok);
+              if (!tBucket) {
+                tBucket = [];
+                tokenInv.set(tok, tBucket);
+              }
+              tBucket.push(tokEntry);
+            });
+          }
+        }
+
+        // Synonym-expanded forms (kept in separate maps so matchedVia='synonym')
+        var synForm = synonymExpand(nf);
+        if (synForm) {
+          setPreferred(synonymMap, synForm, rec);
+          var synSorted = sortedTokenKey(synForm);
+          if (synSorted && contentTokens(synForm).length >= 2) {
+            setPreferred(synonymSortedMap, synSorted, rec);
+          }
+        }
+        var synStem = synonymExpand(ns);
+        if (synStem && synStem !== synForm) {
+          setPreferred(synonymMap, synStem, rec);
+        }
 
         var formDedupKey = nf + '\0' + canonicalKey;
         if (!seenForms.has(formDedupKey)) {
@@ -411,6 +642,10 @@
       exactMap: exactMap,
       joinedMap: joinedMap,
       stemMap: stemMap,
+      sortedTokenMap: sortedTokenMap,
+      synonymMap: synonymMap,
+      synonymSortedMap: synonymSortedMap,
+      tokenInv: tokenInv,
       phoneticMap: phoneticMap,
       forms: forms,
       byCanonical: byCanonical
@@ -459,6 +694,7 @@
     // Step 1: exact -> joined -> plural stem lookup
     var hit = null;
     var matchedVia = 'exact';
+    var isCorrected = false;
 
     if (idx.exactMap.has(c)) {
       hit = idx.exactMap.get(c);
@@ -474,6 +710,83 @@
       matchedVia = hit.isAlias ? 'alias' : 'norm';
     }
 
+    // Step 3: order-independent sorted-token exact match
+    var qToks = contentTokens(c);
+    if (!hit && qToks.length >= 2) {
+      var qSorted = qToks.slice().sort().join(' ');
+      if (idx.sortedTokenMap.has(qSorted)) {
+        hit = idx.sortedTokenMap.get(qSorted);
+        matchedVia = 'token-order';
+        isCorrected = true;
+      }
+    }
+
+    // Step 4: synonym-expanded lookup (slang / abbreviations)
+    if (!hit) {
+      var cSyn = synonymExpand(c);
+      var csSyn = synonymExpand(cs);
+      if (cSyn && idx.synonymMap.has(cSyn)) {
+        hit = idx.synonymMap.get(cSyn);
+        matchedVia = 'synonym';
+        isCorrected = true;
+      } else if (csSyn && idx.synonymMap.has(csSyn)) {
+        hit = idx.synonymMap.get(csSyn);
+        matchedVia = 'synonym';
+        isCorrected = true;
+      } else if (cSyn && contentTokens(cSyn).length >= 2) {
+        var cSynSorted = sortedTokenKey(cSyn);
+        if (cSynSorted && idx.synonymSortedMap.has(cSynSorted)) {
+          hit = idx.synonymSortedMap.get(cSynSorted);
+          matchedVia = 'synonym';
+          isCorrected = true;
+        }
+      }
+    }
+
+    // Step 5: safe multi-word token overlap (>=2 shared, >=66% of BOTH query & candidate)
+    if (!hit && qToks.length >= 2) {
+      var qSet = new Set(qToks);
+      var qSize = qSet.size;
+      if (qSize >= 2) {
+        var counts = new Map();
+        qSet.forEach(function (tok) {
+          if (tok.length < 3) return;
+          var tBucket = idx.tokenInv.get(tok);
+          if (!tBucket) return;
+          for (var b = 0; b < tBucket.length; b++) {
+            var te = tBucket[b];
+            counts.set(te, (counts.get(te) || 0) + 1);
+          }
+        });
+
+        var bestOverlap = null;
+        var bestCovScore = -1;
+        var bestShared = 0;
+        counts.forEach(function (shared, te) {
+          if (shared < 2) return;
+          var qCov = shared / qSize;
+          var cCov = shared / te.size;
+          if (qCov < 0.66 || cCov < 0.66) return;
+          var avgCov = (qCov + cCov) / 2;
+          if (
+            avgCov > bestCovScore + 1e-9 ||
+            (Math.abs(avgCov - bestCovScore) <= 1e-9 && shared > bestShared) ||
+            (Math.abs(avgCov - bestCovScore) <= 1e-9 && shared === bestShared && bestOverlap && isPreferred(te, bestOverlap))
+          ) {
+            bestCovScore = avgCov;
+            bestShared = shared;
+            bestOverlap = te;
+          }
+        });
+
+        if (bestOverlap) {
+          hit = bestOverlap;
+          matchedVia = 'token-overlap';
+          isCorrected = true;
+        }
+      }
+    }
+
     if (hit) {
       if (isUsed(usedCanonicalSet, hit.canonicalKey)) {
         return { status: 'used', canonical: hit.canonical, canonicalKey: hit.canonicalKey };
@@ -484,13 +797,13 @@
         canonicalKey: hit.canonicalKey,
         tier: hit.tier,
         pts: hit.pts,
-        corrected: false,
+        corrected: isCorrected,
         typed: rawInput,
         matchedVia: matchedVia
       };
     }
 
-    // Step 2: Fuzzy autocorrect pass ONLY for length >= 4
+    // Step 6: Fuzzy autocorrect pass ONLY for length >= 4
     if (c.length < 4 || cj.length < 4) {
       return { status: 'miss', typed: rawInput };
     }
