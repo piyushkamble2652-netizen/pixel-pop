@@ -4,7 +4,8 @@
  *
  * Exports:
  *   window.PP_MATCHER = {
- *     norm, normJoined, stemPlural, phoneticKey, weightedEditDist, buildIndex, checkAnswer
+ *     norm, normJoined, stemPlural, phoneticKey, weightedEditDist,
+ *     buildIndex, addToIndex, checkAnswer
  *   };
  */
 (function (root) {
@@ -43,7 +44,16 @@
     moustache: 'mustache',
     omelette: 'omelet',
     pappad: 'papad',
-    biriyani: 'biryani'
+    biriyani: 'biryani',
+    pao: 'pav',
+    paav: 'pav',
+    shwarma: 'shawarma',
+    pumkin: 'pumpkin',
+    resturant: 'restaurant',
+    chappati: 'chapati',
+    parota: 'paratha',
+    parotta: 'paratha',
+    dosai: 'dosa'
   };
 
   var PLURAL_EXCEPTIONS = new Set([
@@ -138,7 +148,83 @@
     ['pic', 'picture'],
     ['photo', 'photograph'],
     ['bike', 'bicycle'],
-    ['moto', 'motorcycle']
+    ['moto', 'motorcycle'],
+    // Indian / Hinglish / South-Asian
+    ['bhindi', 'okra'],
+    ['brinjal', 'eggplant'],
+    ['aubergine', 'eggplant'],
+    ['capsicum', 'bell pepper'],
+    ['coriander', 'cilantro'],
+    ['curd', 'yogurt'],
+    ['groundnut', 'peanut'],
+    ['maize', 'corn'],
+    ['roti', 'chapati'],
+    ['golgappa', 'pani puri'],
+    ['puchka', 'pani puri'],
+    ['vada pao', 'vada pav'],
+    ['paav bhaji', 'pav bhaji'],
+    ['chai', 'tea'],
+    ['aloo', 'potato'],
+    ['gobhi', 'cauliflower'],
+    ['chole', 'chickpeas'],
+    ['paneer', 'cottage cheese'],
+    ['auto', 'auto rickshaw'],
+    ['rickshaw', 'auto rickshaw'],
+    ['diwali', 'deepavali'],
+    ['ganesh', 'ganesha'],
+    // UK / Commonwealth / Everyday
+    ['biscuit', 'cookie'],
+    ['chips', 'french fries'],
+    ['lift', 'elevator'],
+    ['lorry', 'truck'],
+    ['flat', 'apartment'],
+    ['petrol', 'gasoline'],
+    ['torch', 'flashlight'],
+    ['rubber', 'eraser'],
+    ['dustbin', 'trash can'],
+    ['chemist', 'pharmacy'],
+    ['loo', 'toilet'],
+    ['pram', 'stroller'],
+    ['jumper', 'sweater'],
+    ['trainers', 'sneakers'],
+    ['holiday', 'vacation'],
+    ['courgette', 'zucchini'],
+    ['prawns', 'shrimp'],
+    ['footballer', 'soccer player'],
+    // Pop-culture / Tech / Jobs / Sports
+    ['ro technician', 'water purifier technician'],
+    ['water purifier mechanic', 'ro technician'],
+    ['ro mechanic', 'ro technician'],
+    ['hvac technician', 'ac guy'],
+    ['ac mechanic', 'hvac technician'],
+    ['ac technician', 'hvac technician'],
+    ['electrician', 'wireman'],
+    ['carpenter', 'woodworker'],
+    ['landscaper', 'gardener'],
+    ['gta', 'grand theft auto'],
+    ['cod', 'call of duty'],
+    ['bgmi', 'battlegrounds mobile india'],
+    ['pubg', 'playerunknowns battlegrounds'],
+    ['mcu', 'marvel cinematic universe'],
+    ['ipl', 'indian premier league'],
+    ['csk', 'chennai super kings'],
+    ['rcb', 'royal challengers bangalore'],
+    ['mi', 'mumbai indians'],
+    ['kkr', 'kolkata knight riders'],
+    ['f1', 'formula one'],
+    ['wwe', 'world wrestling entertainment'],
+    ['ufc', 'ultimate fighting championship'],
+    ['sw', 'star wars'],
+    ['atla', 'avatar the last airbender'],
+    ['dbz', 'dragon ball z'],
+    ['aot', 'attack on titan'],
+    ['jjk', 'jujutsu kaisen'],
+    ['frieren', 'sousou no frieren'],
+    ['kfc', 'kentucky fried chicken'],
+    ['mcd', 'mcdonalds'],
+    ['maccas', 'mcdonalds'],
+    ['bk', 'burger king'],
+    ['dominoes', 'dominos']
   ];
 
   // Build bidirectional canonical synonym map (longest phrase first).
@@ -462,23 +548,213 @@
   }
 
   /**
+   * Index a single entry (canonical + optional tier + aliases) into an existing index object.
+   * Shared by buildIndex() and runtime addToIndex().
+   */
+  function indexEntry(idx, canonical, rawTier, aliases) {
+    if (!idx || !canonical) return idx;
+    canonical = String(canonical);
+
+    var tInfo = resolveTier(rawTier);
+    var canonicalKey = norm(canonical);
+    if (!canonicalKey) return idx;
+
+    var canonicalMeta = {
+      canonical: canonical,
+      canonicalKey: canonicalKey,
+      tier: tInfo.tier,
+      tierRank: tInfo.rank,
+      pts: tInfo.pts,
+      origForm: canonical,
+      isAlias: false
+    };
+
+    if (!idx.byCanonical.has(canonicalKey) || isPreferred(canonicalMeta, idx.byCanonical.get(canonicalKey))) {
+      idx.byCanonical.set(canonicalKey, canonicalMeta);
+    }
+
+    var seedForms = [{ text: canonical, isAlias: false }];
+    if (Array.isArray(aliases)) {
+      for (var a = 0; a < aliases.length; a++) {
+        if (aliases[a]) seedForms.push({ text: String(aliases[a]), isAlias: true });
+      }
+    } else if (typeof aliases === 'string' && aliases) {
+      seedForms.push({ text: aliases, isAlias: true });
+    }
+
+    var allForms = [];
+    for (var sf = 0; sf < seedForms.length; sf++) {
+      var expanded = extractVariantForms(seedForms[sf].text, seedForms[sf].isAlias);
+      for (var ef = 0; ef < expanded.length; ef++) {
+        allForms.push(expanded[ef]);
+      }
+    }
+
+    for (var f = 0; f < allForms.length; f++) {
+      var origForm = allForms[f].text;
+      var isAlias = allForms[f].isAlias;
+      var nf = norm(origForm);
+      if (!nf) continue;
+
+      var nj = nf.replace(/\s+/g, '');
+      var ns = stemPlural(nf);
+      var nsj = ns.replace(/\s+/g, '');
+      var pk = nj.length >= 6 ? phoneticKey(nj) : '';
+
+      var rec = {
+        canonical: canonical,
+        canonicalKey: canonicalKey,
+        tier: tInfo.tier,
+        tierRank: tInfo.rank,
+        pts: tInfo.pts,
+        origForm: origForm,
+        isAlias: isAlias
+      };
+
+      setPreferred(idx.exactMap, nf, rec);
+      setPreferred(idx.joinedMap, nj, rec);
+      setPreferred(idx.stemMap, ns, rec);
+      setPreferred(idx.stemMap, nsj, rec);
+
+      var rawWords = nf.split(' ');
+      var cToks = contentTokens(nf);
+
+      // Auto-initialism indexing for forms with >= 3 words
+      if (rawWords.length >= 3) {
+        var fullInit = '';
+        for (var rw = 0; rw < rawWords.length; rw++) {
+          if (rawWords[rw]) fullInit += rawWords[rw][0];
+        }
+        if (fullInit.length >= 3 && fullInit.length <= 6) {
+          setPreferred(idx.acronymMap, fullInit, rec);
+        }
+        if (cToks.length >= 3) {
+          var contentInit = '';
+          for (var cw = 0; cw < cToks.length; cw++) {
+            if (cToks[cw]) contentInit += cToks[cw][0];
+          }
+          if (contentInit.length >= 3 && contentInit.length <= 6 && contentInit !== fullInit) {
+            setPreferred(idx.acronymMap, contentInit, rec);
+          }
+        }
+      }
+
+      // Order-independent exact matching key (sorted non-stopword tokens)
+      if (cToks.length >= 2) {
+        var sKey = cToks.slice().sort().join(' ');
+        setPreferred(idx.sortedTokenMap, sKey, rec);
+
+        // Inverted index for safe multi-word token overlap + multiWordForms for Step 5b
+        var tokDedup = sKey + '\0' + canonicalKey;
+        if (!idx.seenTokenSets.has(tokDedup)) {
+          idx.seenTokenSets.add(tokDedup);
+          var uniqueToks = new Set(cToks);
+          var uniqueTokArr = Array.from(uniqueToks);
+          var tokEntry = {
+            tokens: uniqueToks,
+            tokenArr: uniqueTokArr,
+            size: uniqueToks.size,
+            canonical: canonical,
+            canonicalKey: canonicalKey,
+            tier: tInfo.tier,
+            tierRank: tInfo.rank,
+            pts: tInfo.pts,
+            origForm: origForm,
+            isAlias: isAlias
+          };
+          idx.multiWordForms.push(tokEntry);
+          uniqueToks.forEach(function (tok) {
+            if (tok.length < 3) return;
+            var tBucket = idx.tokenInv.get(tok);
+            if (!tBucket) {
+              tBucket = [];
+              idx.tokenInv.set(tok, tBucket);
+            }
+            tBucket.push(tokEntry);
+          });
+        }
+      }
+
+      // Synonym-expanded forms (kept in separate maps so matchedVia='synonym')
+      var synForm = synonymExpand(nf);
+      if (synForm) {
+        setPreferred(idx.synonymMap, synForm, rec);
+        var synSorted = sortedTokenKey(synForm);
+        if (synSorted && contentTokens(synForm).length >= 2) {
+          setPreferred(idx.synonymSortedMap, synSorted, rec);
+        }
+      }
+      var synStem = synonymExpand(ns);
+      if (synStem && synStem !== synForm) {
+        setPreferred(idx.synonymMap, synStem, rec);
+      }
+
+      var formDedupKey = nf + '\0' + canonicalKey;
+      if (!idx.seenForms.has(formDedupKey)) {
+        idx.seenForms.add(formDedupKey);
+        var formObj = {
+          norm: nf,
+          joined: nj,
+          stem: ns,
+          phonetic: pk,
+          canonical: canonical,
+          canonicalKey: canonicalKey,
+          tier: tInfo.tier,
+          tierRank: tInfo.rank,
+          pts: tInfo.pts,
+          origForm: origForm,
+          isAlias: isAlias
+        };
+        idx.forms.push(formObj);
+        if (pk) {
+          var bucket = idx.phoneticMap.get(pk);
+          if (!bucket) {
+            bucket = [];
+            idx.phoneticMap.set(pk, bucket);
+          }
+          bucket.push(formObj);
+        }
+      }
+    }
+
+    return idx;
+  }
+
+  /**
+   * Runtime learning API: add a canonical entry (with optional tier and aliases)
+   * directly into an existing built index in O(forms).
+   */
+  function addToIndex(idx, canonical, rawTier, aliases) {
+    if (!idx || !canonical) return idx;
+    if (!idx.acronymMap) idx.acronymMap = new Map();
+    if (!idx.multiWordForms) idx.multiWordForms = [];
+    if (!idx.seenForms) idx.seenForms = new Set();
+    if (!idx.seenTokenSets) idx.seenTokenSets = new Set();
+    return indexEntry(idx, canonical, rawTier, aliases);
+  }
+
+  /**
    * Build search index for a prompt object.
    * Supports entries as [canonical, tier, aliases?] tuples
    * or { word, n, canonical, name, tier, aliases } objects.
    */
   function buildIndex(promptObj) {
-    var exactMap = new Map();
-    var joinedMap = new Map();
-    var stemMap = new Map();
-    var sortedTokenMap = new Map();
-    var synonymMap = new Map();
-    var synonymSortedMap = new Map();
-    var tokenInv = new Map();
-    var phoneticMap = new Map();
-    var byCanonical = new Map();
-    var forms = [];
-    var seenForms = new Set();
-    var seenTokenSets = new Set();
+    var idx = {
+      exactMap: new Map(),
+      joinedMap: new Map(),
+      stemMap: new Map(),
+      sortedTokenMap: new Map(),
+      synonymMap: new Map(),
+      synonymSortedMap: new Map(),
+      acronymMap: new Map(),
+      tokenInv: new Map(),
+      multiWordForms: [],
+      phoneticMap: new Map(),
+      forms: [],
+      byCanonical: new Map(),
+      seenForms: new Set(),
+      seenTokenSets: new Set()
+    };
 
     var entries = (promptObj && promptObj.entries) || [];
     for (var i = 0; i < entries.length; i++) {
@@ -498,158 +774,10 @@
       }
 
       if (!canonical) continue;
-      canonical = String(canonical);
-
-      var tInfo = resolveTier(rawTier);
-      var canonicalKey = norm(canonical);
-      if (!canonicalKey) continue;
-
-      var canonicalMeta = {
-        canonical: canonical,
-        canonicalKey: canonicalKey,
-        tier: tInfo.tier,
-        tierRank: tInfo.rank,
-        pts: tInfo.pts,
-        origForm: canonical,
-        isAlias: false
-      };
-
-      if (!byCanonical.has(canonicalKey) || isPreferred(canonicalMeta, byCanonical.get(canonicalKey))) {
-        byCanonical.set(canonicalKey, canonicalMeta);
-      }
-
-      var seedForms = [{ text: canonical, isAlias: false }];
-      if (Array.isArray(aliases)) {
-        for (var a = 0; a < aliases.length; a++) {
-          if (aliases[a]) seedForms.push({ text: String(aliases[a]), isAlias: true });
-        }
-      } else if (typeof aliases === 'string' && aliases) {
-        seedForms.push({ text: aliases, isAlias: true });
-      }
-
-      var allForms = [];
-      for (var sf = 0; sf < seedForms.length; sf++) {
-        var expanded = extractVariantForms(seedForms[sf].text, seedForms[sf].isAlias);
-        for (var ef = 0; ef < expanded.length; ef++) {
-          allForms.push(expanded[ef]);
-        }
-      }
-
-      for (var f = 0; f < allForms.length; f++) {
-        var origForm = allForms[f].text;
-        var isAlias = allForms[f].isAlias;
-        var nf = norm(origForm);
-        if (!nf) continue;
-
-        var nj = nf.replace(/\s+/g, '');
-        var ns = stemPlural(nf);
-        var nsj = ns.replace(/\s+/g, '');
-        var pk = nj.length >= 6 ? phoneticKey(nj) : '';
-
-        var rec = {
-          canonical: canonical,
-          canonicalKey: canonicalKey,
-          tier: tInfo.tier,
-          tierRank: tInfo.rank,
-          pts: tInfo.pts,
-          origForm: origForm,
-          isAlias: isAlias
-        };
-
-        setPreferred(exactMap, nf, rec);
-        setPreferred(joinedMap, nj, rec);
-        setPreferred(stemMap, ns, rec);
-        setPreferred(stemMap, nsj, rec);
-
-        // Order-independent exact matching key (sorted non-stopword tokens)
-        var cToks = contentTokens(nf);
-        if (cToks.length >= 2) {
-          var sKey = cToks.slice().sort().join(' ');
-          setPreferred(sortedTokenMap, sKey, rec);
-
-          // Inverted index for safe multi-word token overlap
-          var tokDedup = sKey + '\0' + canonicalKey;
-          if (!seenTokenSets.has(tokDedup)) {
-            seenTokenSets.add(tokDedup);
-            var uniqueToks = new Set(cToks);
-            var tokEntry = {
-              tokens: uniqueToks,
-              size: uniqueToks.size,
-              canonical: canonical,
-              canonicalKey: canonicalKey,
-              tier: tInfo.tier,
-              tierRank: tInfo.rank,
-              pts: tInfo.pts,
-              origForm: origForm,
-              isAlias: isAlias
-            };
-            uniqueToks.forEach(function (tok) {
-              if (tok.length < 3) return;
-              var tBucket = tokenInv.get(tok);
-              if (!tBucket) {
-                tBucket = [];
-                tokenInv.set(tok, tBucket);
-              }
-              tBucket.push(tokEntry);
-            });
-          }
-        }
-
-        // Synonym-expanded forms (kept in separate maps so matchedVia='synonym')
-        var synForm = synonymExpand(nf);
-        if (synForm) {
-          setPreferred(synonymMap, synForm, rec);
-          var synSorted = sortedTokenKey(synForm);
-          if (synSorted && contentTokens(synForm).length >= 2) {
-            setPreferred(synonymSortedMap, synSorted, rec);
-          }
-        }
-        var synStem = synonymExpand(ns);
-        if (synStem && synStem !== synForm) {
-          setPreferred(synonymMap, synStem, rec);
-        }
-
-        var formDedupKey = nf + '\0' + canonicalKey;
-        if (!seenForms.has(formDedupKey)) {
-          seenForms.add(formDedupKey);
-          var formObj = {
-            norm: nf,
-            joined: nj,
-            stem: ns,
-            phonetic: pk,
-            canonical: canonical,
-            canonicalKey: canonicalKey,
-            tier: tInfo.tier,
-            tierRank: tInfo.rank,
-            pts: tInfo.pts,
-            origForm: origForm,
-            isAlias: isAlias
-          };
-          forms.push(formObj);
-          if (pk) {
-            var bucket = phoneticMap.get(pk);
-            if (!bucket) {
-              bucket = [];
-              phoneticMap.set(pk, bucket);
-            }
-            bucket.push(formObj);
-          }
-        }
-      }
+      indexEntry(idx, canonical, rawTier, aliases);
     }
 
-    return {
-      exactMap: exactMap,
-      joinedMap: joinedMap,
-      stemMap: stemMap,
-      sortedTokenMap: sortedTokenMap,
-      synonymMap: synonymMap,
-      synonymSortedMap: synonymSortedMap,
-      tokenInv: tokenInv,
-      phoneticMap: phoneticMap,
-      forms: forms,
-      byCanonical: byCanonical
-    };
+    return idx;
   }
 
   function isUsed(usedCanonicalSet, key) {
@@ -743,6 +871,13 @@
       }
     }
 
+    // Step 4b: auto-initialism / acronym lookup (3..6 chars)
+    if (!hit && idx.acronymMap && cj.length >= 3 && cj.length <= 6 && idx.acronymMap.has(cj)) {
+      hit = idx.acronymMap.get(cj);
+      matchedVia = 'acronym';
+      isCorrected = true;
+    }
+
     // Step 5: safe multi-word token overlap (>=2 shared, >=66% of BOTH query & candidate)
     if (!hit && qToks.length >= 2) {
       var qSet = new Set(qToks);
@@ -782,6 +917,73 @@
         if (bestOverlap) {
           hit = bestOverlap;
           matchedVia = 'token-overlap';
+          isCorrected = true;
+        }
+      }
+    }
+
+    // Step 5b: typo-tolerant multi-word token fuzzy matching
+    if (!hit && qToks.length >= 2 && idx.multiWordForms && idx.multiWordForms.length > 0) {
+      var qUniqueToks = Array.from(new Set(qToks));
+      var qCount = qUniqueToks.length;
+      if (qCount >= 2) {
+        var bestMulti = null;
+        var bestMultiDist = Infinity;
+        var bestMultiDelta = Infinity;
+        var mwForms = idx.multiWordForms;
+
+        for (var mi = 0; mi < mwForms.length; mi++) {
+          var mf = mwForms[mi];
+          var cCount = mf.size;
+          if (cCount < 2 || cCount < qCount || cCount - qCount > 1) continue;
+
+          var cArr = mf.tokenArr;
+          var usedCand = new Array(cCount);
+          var totalDist = 0;
+          var allMatched = true;
+
+          for (var qi = 0; qi < qCount; qi++) {
+            var qt = qUniqueToks[qi];
+            var qMaxD = qt.length <= 5 ? 1.1 : Math.min(2.1, qt.length * 0.28);
+            var bestTokIdx = -1;
+            var bestTokDist = Infinity;
+
+            for (var ci = 0; ci < cCount; ci++) {
+              if (usedCand[ci]) continue;
+              var ct = cArr[ci];
+              if (Math.abs(qt.length - ct.length) > Math.ceil(qMaxD) + 1) continue;
+              if (qt.length <= 5 && !firstCharCompatible(qt, ct)) continue;
+              var td = weightedEditDist(qt, ct);
+              if (td <= qMaxD && td < bestTokDist) {
+                bestTokDist = td;
+                bestTokIdx = ci;
+              }
+            }
+
+            if (bestTokIdx === -1) {
+              allMatched = false;
+              break;
+            }
+            usedCand[bestTokIdx] = true;
+            totalDist += bestTokDist;
+          }
+
+          if (!allMatched) continue;
+          var sizeDelta = cCount - qCount;
+          if (
+            totalDist < bestMultiDist - 1e-9 ||
+            (Math.abs(totalDist - bestMultiDist) <= 1e-9 && sizeDelta < bestMultiDelta) ||
+            (Math.abs(totalDist - bestMultiDist) <= 1e-9 && sizeDelta === bestMultiDelta && bestMulti && isPreferred(mf, bestMulti))
+          ) {
+            bestMultiDist = totalDist;
+            bestMultiDelta = sizeDelta;
+            bestMulti = mf;
+          }
+        }
+
+        if (bestMulti) {
+          hit = bestMulti;
+          matchedVia = 'multi-fuzzy';
           isCorrected = true;
         }
       }
@@ -949,6 +1151,7 @@
     phoneticKey: phoneticKey,
     weightedEditDist: weightedEditDist,
     buildIndex: buildIndex,
+    addToIndex: addToIndex,
     checkAnswer: checkAnswer
   };
 

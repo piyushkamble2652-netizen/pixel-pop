@@ -1203,6 +1203,18 @@ input[type="text"]:focus {
     0 5px 0 var(--plum-ink);
 }
 
+.answer-bar.is-judging {
+  border-color: var(--aqua);
+  box-shadow:
+    inset 0 0 0 2px var(--aqua),
+    0 0 22px rgba(71, 229, 255, 0.55),
+    0 5px 0 var(--plum-ink);
+}
+
+#turn-prompt.is-judging {
+  color: var(--aqua);
+}
+
 .answer-bar input {
   flex: 1;
   min-width: 0;
@@ -1508,6 +1520,20 @@ input[type="text"]:focus {
   font-size: clamp(10px, 3vw, 14px);
   color: #fff9f0;
   text-shadow: 0 2px 0 #2b0b30;
+}
+.answer-callout .ac-fix {
+  flex: 0 1 auto;
+  max-width: 135px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 5px;
+  background: rgba(14,7,32,0.88);
+  border: 1.5px solid var(--aqua);
+  color: var(--aqua);
+  font-family: 'VT323', monospace;
+  font-size: 14px;
+  line-height: 1;
 }
 .answer-callout.tier-mythic .ac-badge { animation: shimmerBadge 0.6s steps(2) infinite; }
 
@@ -2661,6 +2687,7 @@ body[data-arena="night"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.16; 
         <label>FUSE: <select id="opt-fuse"><option value="hidden" selected>Hidden</option><option value="visible">Visible</option></select></label>
         <label>PACK: <select id="opt-pack">
           <option value="all" selected>All (Krillion)</option>
+          <option value="ai_infinite">✨ AI Infinite (Live)</option>
           <option value="everyday">Everyday &amp; Clever</option>
           <option value="pop">Movies, TV &amp; Pop</option>
           <option value="world">World &amp; Geo</option>
@@ -9898,6 +9925,7 @@ const BASE_CATEGORIES = [
     // =========================================================================
     const RELAY_WS_URL = 'wss://pixel-pop-relay.axiom-co.workers.dev/ws';
     const JUDGE_API_URL = 'https://pixel-pop-relay.axiom-co.workers.dev/api/judge';
+    const FRESH_PROMPT_URL = 'https://pixel-pop-relay.axiom-co.workers.dev/api/prompt/fresh';
     const CLIENT_PID = (() => {
       try {
         const saved = sessionStorage.getItem('pixelpop_pid');
@@ -9914,7 +9942,8 @@ const BASE_CATEGORIES = [
       myChar:localStorage.getItem('pixelpop_char')||'cyber', hoveredChar:null,
       ws:null, wsRetry:0, wsRetryT:null, pingT:null, peerGrace:{}, closingIntentional:false, wsRole:null,
       state:{ phase:'lobby', round:1, catIdx:0, catId:'', catPack:'', catName:'', catPrompt:'', catPlaceholder:'', used:[], players:[], turnIdx:0, danger:0, winnerId:null, arenaId:'meadow', settings:{startHearts:3,fuseMode:'hidden',arena:'meadow',pack:'all'} },
-      fuseRem:15, passes:0, botT:0, betweenT:0, tickA:0, lastBc:0, lastD:-1, recentCats:[], judging:false
+      fuseRem:15, passes:0, botT:0, betweenT:0, tickA:0, lastBc:0, lastD:-1, recentCats:[], judging:false,
+      nextFreshPrompt:null, fetchingFresh:false, recentFreshPrompts:[]
     };
     const BOT_NAMES=['BEEP','PIXEL','CRUMB','SPROUT','GOBBO','MOCHI','WIZZY','SPARK'];
     const genCode=()=>Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
@@ -9937,9 +9966,79 @@ const BASE_CATEGORIES = [
       startRound();
       showScreen('game');
     }
-    function startRound(){
+    async function fetchFreshPrompt(){
+      try{
+        const resp=await fetch(FRESH_PROMPT_URL,{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({pack:'all',recentPrompts:APP.recentFreshPrompts.slice(-20)}),
+          signal:(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)?AbortSignal.timeout(4500):undefined
+        });
+        if(!resp||!resp.ok)return null;
+        const data=await resp.json();
+        if(data&&data.ok&&data.prompt&&Array.isArray(data.tiers)){
+          if(window.PP_BANK&&typeof window.PP_BANK.registerDynamic==='function'){
+            const rec=window.PP_BANK.registerDynamic(data);
+            return rec||data;
+          }
+          return data;
+        }
+      }catch{}
+      return null;
+    }
+    function prefetchFreshPrompt(){
+      if(APP.fetchingFresh||APP.nextFreshPrompt)return;
+      APP.fetchingFresh=true;
+      fetchFreshPrompt().then(rec=>{
+        if(rec&&!APP.nextFreshPrompt)APP.nextFreshPrompt=rec;
+      }).finally(()=>{APP.fetchingFresh=false;});
+    }
+    async function startRound(){
+      const activePack=APP.state.settings.pack||'all';
+      if(activePack==='ai_infinite'){
+        let p=null;
+        if(APP.nextFreshPrompt){
+          p=APP.nextFreshPrompt;
+          APP.nextFreshPrompt=null;
+        } else {
+          APP.judging=true;
+          APP.state.used=[];
+          APP.state.phase='playing';
+          APP.state.catName='AI INFINITE';
+          APP.state.catPrompt='✨ AI CRAFTING FRESH QUESTION...';
+          APP.state.catPack='ai_infinite';
+          APP.state.catPlaceholder='Crafting question...';
+          syncState(true);
+          p=await fetchFreshPrompt();
+          APP.judging=false;
+        }
+        if(p&&p.prompt){
+          APP.recentFreshPrompts.push(p.prompt);
+          if(APP.recentFreshPrompts.length>40)APP.recentFreshPrompts.shift();
+          APP.state.catId=p.id||'';
+          APP.state.catName=p.name||'AI INFINITE';
+          APP.state.catPrompt=p.prompt;
+          APP.state.catPack=p.pack||'ai_infinite';
+          APP.state.catPlaceholder='Type your answer...';
+        } else if(window.PP_BANK&&typeof window.PP_BANK.pickNext==='function'){
+          const fb=window.PP_BANK.pickNext('all',APP.state.round,APP.recentCats);
+          if(fb){
+            APP.recentCats.push(fb.id);
+            if(APP.recentCats.length>40)APP.recentCats.shift();
+            APP.state.catId=fb.id;
+            APP.state.catName=fb.name;
+            APP.state.catPrompt=fb.prompt||('NAME A '+fb.name.toUpperCase()+'!');
+            APP.state.catPack=fb.pack||'';
+            APP.state.catPlaceholder='Type your answer...';
+          }
+        }
+        APP.state.used=[]; APP.state.phase='playing'; APP.passes=0; APP.fuseRem=TURN_FUSE_SEC; APP.state.danger=0;
+        ensureAlive(); schedBot(); syncState(true);
+        prefetchFreshPrompt();
+        return;
+      }
       if(window.PP_BANK&&typeof window.PP_BANK.pickNext==='function'){
-        const p=window.PP_BANK.pickNext(APP.state.settings.pack||'all',APP.state.round,APP.recentCats);
+        const p=window.PP_BANK.pickNext(activePack,APP.state.round,APP.recentCats);
         if(p){
           APP.recentCats.push(p.id);
           if(APP.recentCats.length>40)APP.recentCats.shift();
@@ -10000,64 +10099,54 @@ const BASE_CATEGORIES = [
           const nRaw=norm(raw);
           if(!c.isBot&&nRaw.length>=2&&APP.state.catPrompt){
             const snapRound=APP.state.round, snapTurn=APP.state.turnIdx, snapPid=c.id;
-            const usedCanonicals=APP.state.used.map(u=>u.word).slice(0,40);
+            const usedCanonicals=APP.state.used.map(u=>u.word).slice(0,25);
             const rawEntries=(window.PP_BANK.getEntries?window.PP_BANK.getEntries(APP.state.catId):[])||[];
             const nmFn=window.PP_MATCHER?window.PP_MATCHER.norm:norm;
-            const rawWords=nRaw.split(' ').filter(w=>w.length>=3);
             const sampleAnswers=[], seenSample=new Set();
             const addSample=w=>{
               const s=String(w||'').trim();
-              if(!s||seenSample.has(s)||sampleAnswers.length>=30)return;
+              if(!s||seenSample.has(s)||sampleAnswers.length>=6)return;
               seenSample.add(s);
               sampleAnswers.push(s);
             };
-            let sharedCount=0;
-            for(const e of rawEntries){
-              if(sharedCount>=12||sampleAnswers.length>=30)break;
-              const w=Array.isArray(e)?e[0]:(e&&(e.word||e.canonical||e.name));
-              if(!w)continue;
-              const nw=nmFn(w);
-              if(rawWords.some(rw=>nw.includes(rw))){addSample(w);sharedCount++;}
-            }
-            for(const t of ['common','uncommon','rare']){
+            for(const t of ['common','uncommon']){
               for(const e of rawEntries){
-                if(sampleAnswers.length>=30)break;
+                if(sampleAnswers.length>=6)break;
                 const w=Array.isArray(e)?e[0]:(e&&(e.word||e.canonical||e.name));
                 const tier=Array.isArray(e)?(e[1]||'common'):(e&&e.tier||'common');
                 if(w&&tier===t)addSample(w);
               }
             }
-            for(const e of rawEntries){
-              if(sampleAnswers.length>=30)break;
-              const w=Array.isArray(e)?e[0]:(e&&(e.word||e.canonical||e.name));
-              if(w)addSample(w);
-            }
             let ai=null;
             APP.judging=true;
+            emitFx({kind:'JUDGING',active:true,playerId:c.id,typed:raw.trim()});
             try{
               const resp=await fetch(JUDGE_API_URL,{
                 method:'POST',
                 headers:{'Content-Type':'application/json'},
                 body:JSON.stringify({prompt:APP.state.catPrompt,answer:raw.trim(),usedCanonicals,sampleAnswers}),
-                signal:(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)?AbortSignal.timeout(6500):undefined
+                signal:(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)?AbortSignal.timeout(7500):undefined
               });
               if(resp&&resp.ok)ai=await resp.json();
             }catch{}finally{
               APP.judging=false;
+              emitFx({kind:'JUDGING',active:false,playerId:c.id});
             }
             if(APP.state.phase!=='playing'||APP.state.round!==snapRound||APP.state.turnIdx!==snapTurn||!APP.state.players[APP.state.turnIdx]||APP.state.players[APP.state.turnIdx].id!==snapPid)return;
             if(ai&&ai.ok===true&&ai.canonical){
               const ck=nmFn(ai.canonical);
               if(usedKeys.has(ck)){emitFx({kind:'USED',text:'ALREADY USED! ('+ai.canonical.toUpperCase()+')'});return;}
+              const tier=(TIERS&&TIERS[ai.tier])?ai.tier:'rare';
+              if(window.PP_BANK&&typeof window.PP_BANK.learnAnswer==='function')window.PP_BANK.learnAnswer(APP.state.catId,String(ai.canonical).trim(),tier,raw.trim());
               res={
                 status:'ok',
                 canonical:String(ai.canonical).trim(),
                 canonicalKey:ck,
-                tier:(TIERS&&TIERS[ai.tier])?ai.tier:'rare',
+                tier,
                 corrected:Boolean(ai.corrected||ck!==nmFn(raw))
               };
             }else{
-              emitFx({kind:'MISS',text:localStatus==='close'?'SO CLOSE — CHECK SPELLING!':'NOT ACCEPTED!'});
+              emitFx({kind:'MISS',text:(ai&&ai.reason)?('✗ '+String(ai.reason).trim().toUpperCase()):(localStatus==='close'?'SO CLOSE — CHECK SPELLING!':'NOT ACCEPTED!')});
               return;
             }
           }else{
@@ -10366,7 +10455,7 @@ const BASE_CATEGORIES = [
     function addBot(){ if(!APP.isHost||APP.state.players.length>=8)return; const uc=new Set(APP.state.players.map(p=>p.char)),fr=CHARACTERS.filter(c=>!uc.has(c.id)),ch=(fr.length?fr:CHARACTERS)[Math.floor(Math.random()*(fr.length||CHARACTERS.length))].id,un=new Set(APP.state.players.map(p=>p.name)),nm=BOT_NAMES.find(n=>!un.has(n))||('BOT'+APP.state.players.length); APP.state.players.push(mkP('bot-'+Math.random().toString(36).slice(2,6),nm,ch,true)); syncState(true); }
 
     let toastT=null, calloutT=null;
-    const showToast=(t,c='#ffd24c')=>{const e=document.getElementById('feedback-toast');if(!e)return;e.textContent=t;e.style.color=c;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),1400);};
+    const showToast=(t,c='#ffd24c')=>{const e=document.getElementById('feedback-toast');if(!e)return;e.textContent=t;e.style.color=c;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),2300);};
     function showAnswerCallout(tier, word, pts, extra, corrected, typed){
       const el=document.getElementById('answer-callout');
       if(!el)return;
@@ -10378,7 +10467,8 @@ const BASE_CATEGORIES = [
       const wEl=document.createElement('span'); wEl.className='ac-word'; wEl.textContent=`"${(word||'').toUpperCase()}"`;
       el.append(badge,pEl,wEl);
       if(corrected===true){
-        const fxEl=document.createElement('span'); fxEl.className='ac-fix'; fxEl.textContent='✓ FIXED';
+        const fxEl=document.createElement('span'); fxEl.className='ac-fix';
+        fxEl.textContent=(typed&&norm(typed)!==norm(word))?`← ${typed.trim().slice(0,18).toUpperCase()}`:'✓ FIXED';
         el.append(fxEl);
       }
       void el.offsetWidth;
@@ -10394,10 +10484,41 @@ const BASE_CATEGORIES = [
       if(pR&&pR.width>0&&pR.height>0)return {x:pR.left+pR.width/2,y:pR.top+pR.height/2};
       return {x:innerWidth*0.5,y:innerHeight*getSanctuaryYFrac()};
     }
+    function clearJudgingUI(){
+      const ansBar=document.getElementById('answer-bar');
+      const promptEl=document.getElementById('turn-prompt');
+      const btn=document.getElementById('btn-submit');
+      if(ansBar)ansBar.classList.remove('is-judging');
+      if(promptEl)promptEl.classList.remove('is-judging');
+      const st=APP.state, cur=st.players[st.turnIdx];
+      const myT=st.phase==='playing'&&cur&&cur.id===APP.myId&&cur.alive;
+      if(btn){btn.textContent='PASS';btn.disabled=!myT;}
+      if(promptEl){
+        promptEl.classList.toggle('is-my-turn',!!myT);
+        promptEl.textContent=myT?'► YOUR PUFFER · TYPE AN ANSWER':((cur&&cur.alive)?`• ${cur.name.toUpperCase()} IS HOLDING THE PUFFER...`:'• NEXT ROUND STARTING...');
+      }
+    }
     function handleFx(fx){
       if(!fx)return;
+      if(fx.kind==='JUDGING'){
+        const ansBar=document.getElementById('answer-bar');
+        const promptEl=document.getElementById('turn-prompt');
+        const btn=document.getElementById('btn-submit');
+        if(fx.active){
+          if(ansBar)ansBar.classList.add('is-judging');
+          if(promptEl){
+            promptEl.classList.add('is-judging');
+            promptEl.textContent=`✦ AI CHECKING "${(fx.typed||'').slice(0,22).toUpperCase()}"...`;
+          }
+          if(btn){btn.textContent='...';btn.disabled=true;}
+        } else {
+          clearJudgingUI();
+        }
+        return;
+      }
       if(fx.kind==='TICK')SFX.tick(fx.d||0);
       else if(fx.kind==='PASS'){
+        clearJudgingUI();
         SFX.pass(fx.points||10);
         if(fx.extra)setTimeout(SFX.heart,160);
         const tier=fx.tier||'common';
@@ -10410,9 +10531,11 @@ const BASE_CATEGORIES = [
           spawnScorePop(fx.playerId,'+'+(fx.points||(TIERS[tier]?TIERS[tier].pts:10)),fx.color);
         }
       } else if(fx.kind==='MISS'||fx.kind==='USED'){
+        clearJudgingUI();
         SFX.miss();
         showToast(fx.text,fx.kind==='USED'?'#ffd447':'#ff8c80');
       } else if(fx.kind==='BOOM'){
+        clearJudgingUI();
         SFX.boom();
         showToast(fx.text,'#ff5c4d');
         const pt=getPuffBurstXY();
@@ -11556,7 +11679,7 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
     });
     document.getElementById('btn-copy-code').onclick=()=>copyText(APP.roomCode,`Copied ${APP.roomCode}`);
     document.getElementById('btn-copy-link').onclick=()=>copyText(`${location.origin}${location.pathname}?room=${APP.roomCode}`,'Link copied!');
-    const subAns=()=>{const i=document.getElementById('input-answer'),v=i.value.trim();if(!v)return;ensureA();sendHost({type:'SUBMIT',word:v});i.value='';};
+    const subAns=()=>{if(APP.judging||document.getElementById('answer-bar')?.classList.contains('is-judging'))return;const i=document.getElementById('input-answer'),v=i.value.trim();if(!v)return;ensureA();sendHost({type:'SUBMIT',word:v});i.value='';};
     document.getElementById('btn-submit').onclick=subAns;
     document.getElementById('input-answer').onkeydown=e=>{if(e.key==='Enter')subAns();};
     let typT=null; document.getElementById('input-answer').oninput=e=>{clearTimeout(typT);typT=setTimeout(()=>sendHost({type:'TYPING',text:e.target.value}),90);};

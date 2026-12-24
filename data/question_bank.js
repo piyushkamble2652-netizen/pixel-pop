@@ -8,7 +8,7 @@
  *   [id, promptText, [commonArr, uncommonArr, rareArr, deepArr, mythicArr]]
  *
  * Exports:
- *   window.PP_BANK = { prompts, byId, packs, pickNext, check, getEntries };
+ *   window.PP_BANK = { prompts, byId, packs, pickNext, check, getEntries, registerDynamic, learnAnswer };
  *   (and CommonJS module.exports when running in Node)
  */
 (function (root) {
@@ -28,7 +28,12 @@
   var TIER_NAMES = ['common', 'uncommon', 'rare', 'deep', 'mythic'];
   var MIN_ENTRIES = 10;
   var MAX_CACHE = 16;
+  var MAX_DYNAMIC = 60;
   var RECENT_WINDOW = 60;
+
+  var UNIVERSAL_FUN_RE = /\b(?:movie|movies|film|films|tv show|show|cartoon|anime|food|foods|dish|dishes|snack|snacks|dessert|desserts|fruit|fruits|vegetable|vegetables|drink|drinks|beverage|animal|animals|dog|cat|bird|fish|insect|brand|brands|company|companies|logo|app|apps|job|jobs|career|profession|occupation|country|countries|city|cities|capital|capitals|music|song|songs|singer|band|instrument|sport|sports|olympic|game|games|video game|board game|toy|toys|everyday|household|kitchen|bathroom|school|office|travel|beach|holiday|starts with|start with|starting with|begins with|begin with|ends with|end with|ends in|end in|vowel|consonant|letter|one-word|single-word)\b/i;
+
+  var US_OBSCURE_RE = /\b(?:u\.s\.\s+state|american\s+president|college\s+football|thanksgiving|u\.?s\.?\s+congress|senator|governor\s+of|american\s+civil\s+war|american\s+revolution|nickelodeon\s+90s)\b|\b(?:nfl|mlb|nhl)\s|\b(?:sat|act)\s/i;
 
   var prompts = [];
   var byId = new Map();
@@ -44,6 +49,49 @@
 
   // Lazy LRU cache of compiled PP_MATCHER indexes (max 16)
   var idxCache = new Map();
+  // FIFO queue of live AI dynamic prompt IDs (max 60)
+  var dynamicQueue = [];
+
+  function scorePromptQuality(rec) {
+    var q = 1.0;
+    var text = rec && rec.prompt ? String(rec.prompt) : '';
+    var len = text.length;
+    if (len >= 16 && len <= 68) {
+      q += 0.15;
+    }
+
+    var total = rec && typeof rec.totalCount === 'number' ? rec.totalCount : 0;
+    if (total >= 80) {
+      q += 0.3;
+    }
+    if (total >= 180) {
+      q += 0.2;
+    }
+
+    if (rec && Array.isArray(rec.tiers)) {
+      var populated = 0;
+      for (var t = 0; t < 5; t++) {
+        if (Array.isArray(rec.tiers[t]) && rec.tiers[t].length > 0) {
+          populated++;
+        }
+      }
+      if (populated === 5) {
+        q += 0.25;
+      }
+    }
+
+    if (UNIVERSAL_FUN_RE.test(text)) {
+      q += 0.15;
+    }
+
+    if (US_OBSCURE_RE.test(text)) {
+      q *= 0.45;
+    }
+
+    if (q < 0.35) q = 0.35;
+    if (q > 1.8) q = 1.8;
+    return q;
+  }
 
   function makeName(promptText) {
     var s = String(promptText || '').trim();
@@ -128,12 +176,113 @@
       rec.prompt = String(promptText);
       rec.tiers = tiers;
       rec.totalCount = totalCount;
+      rec.quality = scorePromptQuality(rec);
 
       prompts.push(rec);
       byId.set(id, rec);
       targetPack.push(rec);
       packs.all.push(rec);
     }
+  }
+
+  function registerDynamic(promptObj) {
+    if (!promptObj || typeof promptObj !== 'object') return null;
+    var id = promptObj.id ? String(promptObj.id).trim() : '';
+    var promptText = promptObj.prompt ? String(promptObj.prompt).trim() : '';
+    var rawTiers = promptObj.tiers;
+    if (!id || !promptText || !Array.isArray(rawTiers)) return null;
+
+    if (byId.has(id)) {
+      return byId.get(id);
+    }
+
+    var tiers = [[], [], [], [], []];
+    var totalCount = 0;
+    for (var t = 0; t < 5; t++) {
+      var arr = rawTiers[t];
+      if (!Array.isArray(arr)) continue;
+      for (var i = 0; i < arr.length; i++) {
+        var val = arr[i];
+        if (val == null) continue;
+        var text = String(val).trim();
+        if (!text) continue;
+        tiers[t].push(text);
+        totalCount++;
+      }
+    }
+
+    var packKey =
+      promptObj.pack && packs[promptObj.pack] && promptObj.pack !== 'all'
+        ? promptObj.pack
+        : 'everyday';
+
+    var rec = Object.create(PROMPT_PROTO);
+    rec.id = id;
+    rec.pack = packKey;
+    rec.name = makeName(promptText);
+    rec.prompt = promptText;
+    rec.tiers = tiers;
+    rec.totalCount = totalCount;
+    rec.isDynamic = true;
+    rec.quality = 1.4;
+
+    byId.set(id, rec);
+    dynamicQueue.push(id);
+
+    while (dynamicQueue.length > MAX_DYNAMIC) {
+      var evictId = dynamicQueue.shift();
+      if (evictId && byId.has(evictId)) {
+        var evRec = byId.get(evictId);
+        if (evRec && evRec.isDynamic) {
+          byId.delete(evictId);
+          idxCache.delete(evictId);
+        }
+      }
+    }
+
+    return rec;
+  }
+
+  function learnAnswer(promptId, canonical, tier, rawTyped) {
+    var id = promptId && typeof promptId === 'object' ? promptId.id : promptId;
+    var rec = byId.get(id);
+    var cleanCanon = canonical != null ? String(canonical).trim() : '';
+    if (!rec || !cleanCanon) return false;
+
+    var tIdx = 2; // default 'rare'
+    if (typeof tier === 'number' && tier >= 0 && tier <= 4) {
+      tIdx = Math.floor(tier);
+    } else if (typeof tier === 'string') {
+      var found = TIER_NAMES.indexOf(tier.toLowerCase());
+      if (found !== -1) tIdx = found;
+    }
+    var tierName = TIER_NAMES[tIdx];
+
+    if (!Array.isArray(rec.tiers[tIdx])) {
+      rec.tiers[tIdx] = [];
+    }
+
+    var lowerCanon = cleanCanon.toLowerCase();
+    var exists = false;
+    var targetArr = rec.tiers[tIdx];
+    for (var i = 0; i < targetArr.length; i++) {
+      var existing = targetArr[i];
+      if (typeof existing === 'string' && existing.trim().toLowerCase() === lowerCanon) {
+        exists = true;
+        break;
+      }
+    }
+
+    if (!exists) {
+      targetArr.push(cleanCanon);
+      rec.totalCount = (rec.totalCount || 0) + 1;
+    }
+
+    if (idxCache.has(rec.id) && M && typeof M.addToIndex === 'function') {
+      M.addToIndex(idxCache.get(rec.id), cleanCanon, tierName, rawTyped ? [rawTyped] : []);
+    }
+
+    return true;
   }
 
   function getEntries(promptId) {
@@ -217,6 +366,31 @@
     return fallback.length ? fallback : pool;
   }
 
+  function pickWeighted(list) {
+    if (!list || !list.length) return null;
+    if (list.length === 1) return list[0];
+    var total = 0;
+    for (var i = 0; i < list.length; i++) {
+      var w = list[i] && typeof list[i].quality === 'number' && list[i].quality > 0
+        ? list[i].quality
+        : 1.0;
+      total += w;
+    }
+    if (total <= 0) {
+      return list[Math.floor(Math.random() * list.length)];
+    }
+    var r = Math.random() * total;
+    var acc = 0;
+    for (var j = 0; j < list.length; j++) {
+      var wj = list[j] && typeof list[j].quality === 'number' && list[j].quality > 0
+        ? list[j].quality
+        : 1.0;
+      acc += wj;
+      if (r < acc) return list[j];
+    }
+    return list[list.length - 1];
+  }
+
   function pickNext(pack, round, recentIds) {
     var packKey = pack && packs[pack] ? pack : 'all';
     var fullRecent = toRecentList(recentIds);
@@ -229,7 +403,7 @@
       var pool = packs[packKey];
       if (!pool || !pool.length) return null;
       var avail = filterAvailable(pool, recentWindow);
-      return avail[Math.floor(Math.random() * avail.length)];
+      return pickWeighted(avail);
     }
 
     // Balanced pick across the 6 packs, preferring packs with fewer recent picks
@@ -299,7 +473,7 @@
 
     var chosenPool = packs[chosenPackKey];
     var chosenAvail = filterAvailable(chosenPool, recentWindow);
-    return chosenAvail[Math.floor(Math.random() * chosenAvail.length)];
+    return pickWeighted(chosenAvail);
   }
 
   var API = {
@@ -308,7 +482,9 @@
     packs: packs,
     pickNext: pickNext,
     check: check,
-    getEntries: getEntries
+    getEntries: getEntries,
+    registerDynamic: registerDynamic,
+    learnAnswer: learnAnswer
   };
 
   if (root) {
