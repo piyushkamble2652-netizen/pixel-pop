@@ -1,7 +1,7 @@
 /**
- * Krillion & Puffer Party Question Bank Loader
+ * PIXEL POP Question Bank Loader
  *
- * Fast, lazy-indexed loader for window.PP_KRILLION_PACKS:
+ * Fast, lazy-indexed loader for window.PP_PACKS:
  *   everyday, pop, world, food, nature, brands
  *
  * Each pack array contains tuples:
@@ -23,7 +23,7 @@
     }
   }
 
-  var RAW_PACKS = (root && root.PP_KRILLION_PACKS) || {};
+  var RAW_PACKS = (root && root.PP_PACKS) || {};
   var PACK_ORDER = ['everyday', 'pop', 'world', 'food', 'nature', 'brands'];
   var TIER_NAMES = ['common', 'uncommon', 'rare', 'deep', 'mythic'];
   var MIN_ENTRIES = 10;

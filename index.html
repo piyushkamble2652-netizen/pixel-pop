@@ -2906,12 +2906,12 @@ body:has(#screen-game:not(.hidden)) #btn-mute {
 body[data-arena="magic"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.14; }
 body[data-arena="night"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.16; }
   </style>
-  <script src="data/kr_everyday.js"></script>
-  <script src="data/kr_pop.js"></script>
-  <script src="data/kr_world.js"></script>
-  <script src="data/kr_food.js"></script>
-  <script src="data/kr_nature.js"></script>
-  <script src="data/kr_brands.js"></script>
+  <script src="data/pack_everyday.js"></script>
+  <script src="data/pack_pop.js"></script>
+  <script src="data/pack_world.js"></script>
+  <script src="data/pack_food.js"></script>
+  <script src="data/pack_nature.js"></script>
+  <script src="data/pack_brands.js"></script>
   <script src="data/matcher.js"></script>
   <script src="data/question_bank.js"></script>
   <script src="data/arena_magic.js"></script>
@@ -2998,7 +2998,7 @@ body[data-arena="night"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.16; 
         <label>HEARTS: <select id="opt-hearts"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select></label>
         <label>FUSE: <select id="opt-fuse"><option value="hidden" selected>Hidden</option><option value="visible">Visible</option></select></label>
         <label>PACK: <select id="opt-pack">
-          <option value="all" selected>All (Krillion)</option>
+          <option value="all" selected>All Packs</option>
           <option value="ai_infinite">✨ AI Infinite (Live)</option>
           <option value="everyday">Everyday &amp; Clever</option>
           <option value="pop">Movies, TV &amp; Pop</option>
@@ -10137,7 +10137,7 @@ const SFX = {
       uncommon: { pts: 30,  label: 'SOLID',      cls: 'tier-uncommon', icon: '◆',  color: '#4ef08a' },
       rare:     { pts: 60,  label: 'RARE!',      cls: 'tier-rare',     icon: '★',  color: '#47e5ff' },
       deep:     { pts: 85,  label: 'DEEP CUT!',  cls: 'tier-deep',     icon: '✦',  color: '#d975ff' },
-      mythic:   { pts: 100, label: 'KRILLION!!', cls: 'tier-mythic',   icon: '👑', color: '#ffd447' }
+      mythic:   { pts: 100, label: 'MYTHIC!!',   cls: 'tier-mythic',   icon: '👑', color: '#ffd447' }
     };
 
     const CATEGORY_PROMPTS = {
@@ -11978,7 +11978,7 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
       { id:'gold',     icon:'🥇', name:'GOLD SCHOLAR',    minRp:650,  color:'#ffd447', req:{ deepPlus:3 } },
       { id:'platinum', icon:'💠', name:'PLATINUM SAGE',   minRp:1150, color:'#5bf5ff', req:{ mythic:2, deep:6 } },
       { id:'diamond',  icon:'🔮', name:'DIAMOND ORACLE',  minRp:1900, color:'#d975ff', req:{ mythic:5, deep:15, wins:3 } },
-      { id:'legend',   icon:'👑', name:'KRILLION LEGEND', minRp:3000, color:'#ff5e8e', req:{ mythic:12, deep:30, wins:8 } }
+      { id:'legend',   icon:'👑', name:'MYTHIC LEGEND',   minRp:3000, color:'#ff5e8e', req:{ mythic:12, deep:30, wins:8 } }
     ];
     function computeRank(stats){
       const st = stats && typeof stats === 'object' ? stats : {};
@@ -12023,7 +12023,7 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
         const req = nextTier.req || {};
         if (req.mythic && mythic < req.mythic) {
           const n = req.mythic - mythic;
-          missingReqs.push(`${n} more 👑 Krillion${n === 1 ? '' : 's'}`);
+          missingReqs.push(`${n} more 👑 Mythic${n === 1 ? '' : 's'}`);
         }
         if (req.deep && deep < req.deep) {
           const n = req.deep - deep;
@@ -12132,7 +12132,7 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
         </div>
         <div class="rank-split">Mastery: ${r.masteryRp} RP (${r.qualityMult}× craft) · Wins: ${r.winRp} RP</div>
         <div class="rank-counters">
-          <div class="rank-ctr"><div class="rank-ctr-val">${r.counts.mythic}</div><div class="rank-ctr-lbl">👑 Krillion</div></div>
+          <div class="rank-ctr"><div class="rank-ctr-val">${r.counts.mythic}</div><div class="rank-ctr-lbl">👑 Mythic</div></div>
           <div class="rank-ctr"><div class="rank-ctr-val">${r.counts.deep}</div><div class="rank-ctr-lbl">✦ Deep</div></div>
           <div class="rank-ctr"><div class="rank-ctr-val">${r.counts.rare}</div><div class="rank-ctr-lbl">★ Rare</div></div>
           <div class="rank-ctr"><div class="rank-ctr-val">${r.counts.wins}</div><div class="rank-ctr-lbl">🏆 Wins</div></div>

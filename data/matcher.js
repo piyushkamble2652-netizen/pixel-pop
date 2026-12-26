@@ -1,5 +1,5 @@
 /**
- * Krillion-grade answer normalization, canonical alias resolution,
+ * Arcade-grade answer normalization, canonical alias resolution,
  * weighted QWERTY Damerau-Levenshtein + phonetic skeleton autocorrect engine.
  *
  * Exports:

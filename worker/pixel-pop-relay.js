@@ -33,7 +33,7 @@ const JUDGE_MODELS = [
 ];
 
 const JUDGE_SYSTEM_PROMPT = [
-  "You are the NEURO-POP neuro-symbolic answer judge for a fast-paced party word trivia game (Krillion / Puffer Party).",
+  "You are the NEURO-POP neuro-symbolic answer judge for a fast-paced party word trivia game (PIXEL POP).",
   'Output ONLY a single valid JSON object with NO markdown or extra text: {"ok":boolean,"canonical":"string","tier":"common"|"uncommon"|"rare"|"deep"|"mythic","corrected":boolean,"reason":"string"}.',
   "RULES:",
   "1. UNDERSTAND TRUE PLAYER INTENT: Resolve tip-of-the-tongue descriptions ('water purifier mechanic'->'RO Technician', 'guy who fixes ac'->'HVAC Technician', 'yellow electric mouse pokemon'->'Pikachu', 'red italian plumber'->'Mario', 'blue alien movie pandora'->'Avatar', 'guy who cuts grass'->'Landscaper', 'doctor for animals'->'Veterinarian'), global/Indian/Hinglish/regional culture ('vada pao'->'Vada Pav', 'golgappa'->'Pani Puri', 'bhindi'->'Okra', 'alpenliebe'->'Alpenliebe', 'parle g'->'Parle-G', 'zepto'->'Zepto', 'sholay'->'Sholay', 'csk'->'Chennai Super Kings', 'biriyani'->'Biryani'), slang/acronyms ('bttf'->'Back to the Future', 'lotr'->'Lord of the Rings', 'spidey'->'Spider-Man'), and severe mobile typos ('arnold shwarzeneger'->'Arnold Schwarzenegger', 'shwarma'->'Shawarma', 'australya'->'Australia').",
@@ -44,7 +44,7 @@ const JUDGE_SYSTEM_PROMPT = [
 ].join("\n");
 
 const FRESH_PROMPT_SYSTEM = [
-  "You invent brand-new, hilarious, globally relatable party trivia prompts for Krillion / Puffer Party (played worldwide across India, UK, US, Asia, Europe).",
+  "You invent brand-new, hilarious, globally relatable party trivia prompts for PIXEL POP (played worldwide across India, UK, US, Asia, Europe).",
   'Output ONLY a single valid JSON object with NO markdown or extra text:',
   '{"pack":"everyday"|"pop"|"world"|"food"|"nature"|"brands","prompt":"Name a ...","tiers":[["c1","c2","c3","c4"],["u1","u2","u3","u4"],["r1","r2","r3"],["d1","d2"],["m1","m2"]]}',
   "RULES:",
