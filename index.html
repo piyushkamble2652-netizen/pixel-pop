@@ -29,7 +29,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
 
   <script type="application/ld+json">
   {
@@ -2906,6 +2906,7 @@ body:has(#screen-game:not(.hidden)) #btn-mute {
 body[data-arena="magic"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.14; }
 body[data-arena="night"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.16; }
   </style>
+  <link rel="stylesheet" href="data/ui_craft.css" />
   <script src="data/pack_everyday.js"></script>
   <script src="data/pack_pop.js"></script>
   <script src="data/pack_world.js"></script>
@@ -2916,13 +2917,14 @@ body[data-arena="night"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.16; 
   <script src="data/question_bank.js"></script>
   <script src="data/arena_magic.js"></script>
   <script src="data/arena_night.js"></script>
+  <script src="data/arena_previews.js"></script>
 </head>
 <body>
   <canvas id="bg-canvas"></canvas>
   <div class="scrim"></div>
   <canvas id="fx-canvas"></canvas>
   <div id="top-left"><button id="btn-back-top" class="chip-btn hidden">← BACK</button></div>
-  <div id="top-bar"><button id="btn-mute" class="chip-btn">SFX ON</button></div>
+  <div id="top-bar"><button id="btn-mute" class="chip-btn">🔊 SFX</button></div>
   <div id="feedback-toast"></div>
 
   <div id="app">
@@ -2989,15 +2991,30 @@ body[data-arena="night"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.16; 
       </div>
       <div id="lobby-players" class="lobby-players"></div>
       <div id="lobby-arena-picker" class="arena-picker" role="radiogroup" aria-label="Select arena">
-        <button type="button" class="arena-opt selected" data-arena="meadow"><span class="ao-sw ao-meadow"></span><span class="ao-lbl">MEADOW</span></button>
-        <button type="button" class="arena-opt" data-arena="magic"><span class="ao-sw ao-magic"></span><span class="ao-lbl">MAGICAL</span></button>
-        <button type="button" class="arena-opt" data-arena="night"><span class="ao-sw ao-night"></span><span class="ao-lbl">NIGHT</span></button>
-        <button type="button" class="arena-opt" data-arena="random"><span class="ao-sw ao-random"></span><span class="ao-lbl">RANDOM</span></button>
+        <button type="button" class="arena-opt selected" data-arena="meadow"><canvas class="ao-preview" data-arena-preview="meadow" width="160" height="88"></canvas><span class="ao-check" aria-hidden="true">✓</span><span class="ao-lbl">MEADOW</span></button>
+        <button type="button" class="arena-opt" data-arena="magic"><canvas class="ao-preview" data-arena-preview="magic" width="160" height="88"></canvas><span class="ao-check" aria-hidden="true">✓</span><span class="ao-lbl">MAGICAL</span></button>
+        <button type="button" class="arena-opt" data-arena="night"><canvas class="ao-preview" data-arena-preview="night" width="160" height="88"></canvas><span class="ao-check" aria-hidden="true">✓</span><span class="ao-lbl">NIGHT</span></button>
+        <button type="button" class="arena-opt" data-arena="random"><canvas class="ao-preview" data-arena-preview="random" width="160" height="88"></canvas><span class="ao-check" aria-hidden="true">✓</span><span class="ao-lbl">RANDOM</span></button>
       </div>
       <div id="lobby-settings" class="settings-row">
-        <label>HEARTS: <select id="opt-hearts"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select></label>
-        <label>FUSE: <select id="opt-fuse"><option value="hidden" selected>Hidden</option><option value="visible">Visible</option></select></label>
-        <label>PACK: <select id="opt-pack">
+        <div class="seg-label">
+          <span>HEARTS</span>
+          <div class="seg-group" id="seg-hearts" role="group" aria-label="Starting hearts">
+            <button type="button" class="seg-btn" data-setting="hearts" data-val="2">2</button>
+            <button type="button" class="seg-btn active" data-setting="hearts" data-val="3">3</button>
+            <button type="button" class="seg-btn" data-setting="hearts" data-val="4">4</button>
+          </div>
+          <select id="opt-hearts" class="hidden" aria-hidden="true"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select>
+        </div>
+        <div class="seg-label">
+          <span>FUSE</span>
+          <div class="seg-group" id="seg-fuse" role="group" aria-label="Fuse visibility">
+            <button type="button" class="seg-btn active" data-setting="fuse" data-val="hidden">Hidden</button>
+            <button type="button" class="seg-btn" data-setting="fuse" data-val="visible">Visible</button>
+          </div>
+          <select id="opt-fuse" class="hidden" aria-hidden="true"><option value="hidden" selected>Hidden</option><option value="visible">Visible</option></select>
+        </div>
+        <label class="seg-label"><span>PACK</span> <select id="opt-pack">
           <option value="all" selected>All Packs</option>
           <option value="ai_infinite">✨ AI Infinite (Live)</option>
           <option value="everyday">Everyday &amp; Clever</option>
@@ -3019,10 +3036,10 @@ body[data-arena="night"]:has(#screen-game:not(.hidden)) .scrim { opacity: 0.16; 
           <span class="qs-gem qs-gem-tr" aria-hidden="true"></span>
           <span class="qs-gem qs-gem-bl" aria-hidden="true"></span>
           <span class="qs-gem qs-gem-br" aria-hidden="true"></span>
-          <div id="round-kicker" class="cat-kicker round-pill">ROUND 1 · +1❤️ AT 500 PTS</div>
+          <div id="round-kicker" class="cat-kicker round-pill">Q1  ●○○  LAP 1/3</div>
           <div id="category-title" class="cat-title question-prompt">NAME A FRUIT!</div>
         </div>
-        <div id="used-strip" class="used-strip"></div>
+        <div id="used-strip" class="used-strip is-empty"></div>
         <div id="answer-callout" class="answer-callout" aria-live="polite"></div>
       </div>
       <div id="arena">
@@ -10569,14 +10586,10 @@ const BASE_CATEGORIES = [
             emitFx({kind:'WIN'});
             syncState(true);
           } else {
-            APP.state.phase='playing';
-            APP.fuseRem=TURN_FUSE_SEC;
-            APP.state.danger=0;
-            APP.lastD=-1;
+            APP.state.phase = 'playing';
+            APP.state.round++;
             nextTurn();
-            ensureAlive();
-            schedBot();
-            syncState(true);
+            startRound({ announceSwap: true });
           }
         }
       }
@@ -11034,17 +11047,38 @@ const BASE_CATEGORIES = [
         opt.classList.toggle('selected',opt.dataset.arena===selArena);
         opt.disabled=!APP.isHost;
       });
+      if (window.PP_ARENA_PREVIEWS && typeof window.PP_ARENA_PREVIEWS.renderAll === 'function') {
+        window.PP_ARENA_PREVIEWS.renderAll(document.getElementById('lobby-arena-picker'));
+      }
+      const curHearts = String((APP.state.settings && APP.state.settings.startHearts) || 3);
+      const curFuse = (APP.state.settings && APP.state.settings.fuseMode) || 'hidden';
+      const heartsEl = document.getElementById('opt-hearts');
+      if (heartsEl) heartsEl.value = curHearts;
+      const fuseEl = document.getElementById('opt-fuse');
+      if (fuseEl) fuseEl.value = curFuse;
+      document.querySelectorAll('#lobby-settings .seg-btn[data-setting="hearts"]').forEach(b => {
+        const on = b.dataset.val === curHearts;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      document.querySelectorAll('#lobby-settings .seg-btn[data-setting="fuse"]').forEach(b => {
+        const on = b.dataset.val === curFuse;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
       const packEl=document.getElementById('opt-pack');
       if(packEl)packEl.value=(APP.state.settings&&APP.state.settings.pack)||'all';
       const list=document.getElementById('lobby-players'); list.innerHTML='';
       APP.state.players.forEach((p,idx)=>{
         const d=document.createElement('div'); d.className='lobby-player'+(p.id===APP.myId?' me':'');
         const cv=document.createElement('canvas'); blitHero(cv,p.char,0,false);
+        const meta=document.createElement('div'); meta.className='lp-meta';
         const nm=document.createElement('div'); nm.className='lp-name'; nm.textContent=p.name;
         const tg=document.createElement('div'); tg.className='lp-tag'; tg.textContent=p.isBot?'BOT':(idx===0?'HOST':'PLAYER');
-        d.append(cv,nm,tg);
+        meta.append(nm,tg);
         const rkData=(p.id===APP.myId)?getMyRankBadge():sanitizeRankBadge(p.rank);
-        if(!p.isBot&&rkData){const rk=document.createElement('div');rk.className='lp-rank';rk.style.color=rkData.color;rk.style.borderColor=rkData.color+'66';rk.textContent=`${rkData.icon} ${rkData.name}`;d.appendChild(rk);}
+        if(!p.isBot&&rkData){const rk=document.createElement('div');rk.className='lp-rank';rk.style.color=rkData.color;rk.style.borderColor=rkData.color+'66';rk.textContent=`${rkData.icon} ${rkData.name}`;meta.appendChild(rk);}
+        d.append(cv,meta);
         if(APP.isHost&&p.isBot){const rm=document.createElement('button');rm.className='lp-remove';rm.textContent='X';rm.onclick=()=>{APP.state.players.splice(idx,1);syncState(true);};d.appendChild(rm);}
         list.appendChild(d);
       });
@@ -11831,7 +11865,8 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
       setThreeArenaTheme(st.arenaId||'meadow');
       const cat=CATEGORIES[st.catIdx]||null;
       const qCyc = Math.min(QUESTION_SWAP_ROUNDS, Math.max(1, st.qCycle || 1));
-      document.getElementById('round-kicker').textContent = `Q${st.round} · LAP ${qCyc}/${QUESTION_SWAP_ROUNDS} · +1❤️ AT ${HEART_METER_MAX}`;
+      const lapDots = '●'.repeat(qCyc) + '○'.repeat(Math.max(0, QUESTION_SWAP_ROUNDS - qCyc));
+      document.getElementById('round-kicker').textContent = `Q${st.round}  ${lapDots}  LAP ${qCyc}/${QUESTION_SWAP_ROUNDS}`;
       const promptTxt = (st.catPrompt || (cat && cat.prompt) || ('NAME A ' + (st.catName || '').toUpperCase() + '!'));
       const catTitleEl = document.getElementById('category-title');
       if (catTitleEl.dataset.lastPrompt && catTitleEl.dataset.lastPrompt !== promptTxt) {
@@ -11845,16 +11880,12 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
       const us=document.getElementById('used-strip');
       if(us){
         const last10=st.used.slice(0,10);
+        us.classList.toggle('is-empty', last10.length === 0);
         const usedSig=st.used.length+'|'+last10.map(u=>(u.canonicalKey||u.word)+':'+u.tier).join('|');
         if(us.dataset.sig!==usedSig){
           us.dataset.sig=usedSig;
           us.innerHTML='';
-          if(last10.length===0){
-            const empty=document.createElement('span');
-            empty.className='used-empty';
-            empty.textContent='LAST 10 ANSWERS APPEAR HERE';
-            us.appendChild(empty);
-          } else {
+          if(last10.length>0){
             const lbl=document.createElement('span');
             lbl.className='used-label';
             lbl.textContent=st.used.length>=10?'LAST 10':'USED';
@@ -12294,8 +12325,44 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
     document.getElementById('btn-solo').onclick=()=>{ensureA();SFX.click();startSolo();};
     document.getElementById('btn-add-bot').onclick=()=>{SFX.click();addBot();};
     document.getElementById('btn-start').onclick=()=>{ensureA();startMatch();};
-    document.getElementById('opt-hearts').onchange=e=>{APP.state.settings.startHearts=parseInt(e.target.value,10)||3;syncState(true);};
-    document.getElementById('opt-fuse').onchange=e=>{APP.state.settings.fuseMode=e.target.value;syncState(true);};
+    document.getElementById('opt-hearts').onchange=e=>{
+      const v=parseInt(e.target.value,10)||3;
+      APP.state.settings.startHearts=v;
+      document.querySelectorAll('#lobby-settings .seg-btn[data-setting="hearts"]').forEach(b=>{
+        const on=b.dataset.val===String(v);
+        b.classList.toggle('active',on);
+        b.setAttribute('aria-pressed',on?'true':'false');
+      });
+      syncState(true);
+    };
+    document.getElementById('opt-fuse').onchange=e=>{
+      const v=e.target.value||'hidden';
+      APP.state.settings.fuseMode=v;
+      document.querySelectorAll('#lobby-settings .seg-btn[data-setting="fuse"]').forEach(b=>{
+        const on=b.dataset.val===v;
+        b.classList.toggle('active',on);
+        b.setAttribute('aria-pressed',on?'true':'false');
+      });
+      syncState(true);
+    };
+    document.querySelectorAll('#lobby-settings .seg-btn').forEach(btn=>{
+      btn.onclick=()=>{
+        if(!APP.isHost)return;
+        SFX.click();
+        const setting=btn.dataset.setting, val=btn.dataset.val;
+        if(setting==='hearts'){
+          const n=parseInt(val,10)||3;
+          APP.state.settings.startHearts=n;
+          const sel=document.getElementById('opt-hearts');
+          if(sel)sel.value=String(n);
+        } else if(setting==='fuse'){
+          APP.state.settings.fuseMode=val||'hidden';
+          const sel=document.getElementById('opt-fuse');
+          if(sel)sel.value=APP.state.settings.fuseMode;
+        }
+        syncState(true);
+      };
+    });
     const optPackEl=document.getElementById('opt-pack');
     if(optPackEl){
       if(window.PP_BANK&&Array.isArray(window.PP_BANK.prompts)){
@@ -12348,7 +12415,7 @@ function drawMeadowStonePadRaw(cv, active, isMe, t) {
     const modalRankEl = document.getElementById('modal-rank');
     if (modalRankEl) modalRankEl.onclick = (e) => { if (e.target === modalRankEl) modalRankEl.classList.add('hidden'); };
     document.getElementById('btn-back-top').onclick=()=>{SFX.click();if(APP.screen==='chars')showScreen(APP.prevScreen||'title');else{cleanupNet(true);APP.state.phase='lobby';showScreen('title');}};
-    document.getElementById('btn-mute').onclick=()=>{sfxOn=!sfxOn;document.getElementById('btn-mute').textContent=sfxOn?'SFX ON':'SFX OFF';};
+    document.getElementById('btn-mute').onclick=()=>{sfxOn=!sfxOn;document.getElementById('btn-mute').textContent=sfxOn?'🔊 SFX':'🔇 OFF';};
 
     // Mobile soft-keyboard compact toggle via visualViewport
     if (window.visualViewport) {
