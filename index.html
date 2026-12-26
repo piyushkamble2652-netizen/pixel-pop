@@ -29,7 +29,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Space+Grotesk:wght@400;500;600&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
 
   <script type="application/ld+json">
   {
@@ -829,6 +829,10 @@ input[type="text"]:focus {
 
 .status-msg.error {
   color: #ff85a8;
+}
+
+#lobby-status:empty {
+  display: none;
 }
 
 /* ==========================================================================
@@ -10838,7 +10842,7 @@ const BASE_CATEGORIES = [
         cleanupNet(false);
       });
     }
-    function startSolo(){ saveProf(); cleanupNet(false); APP._victoryRecorded=false; APP.mode='solo'; APP.isHost=true; APP.myId='local-host'; APP.roomCode='SOLO'; APP.state.players=[mkP(APP.myId,APP.myName,APP.myChar,false,getMyRankBadge())]; for(let i=0;i<3;i++)addBot(); showScreen('lobby'); setStatus('lobby-status','Tap START GAME!'); syncState(true); }
+    function startSolo(){ saveProf(); cleanupNet(false); APP._victoryRecorded=false; APP.mode='solo'; APP.isHost=true; APP.myId='local-host'; APP.roomCode='SOLO'; APP.state.players=[mkP(APP.myId,APP.myName,APP.myChar,false,getMyRankBadge())]; for(let i=0;i<3;i++)addBot(); showScreen('lobby'); setStatus('lobby-status',''); syncState(true); }
     function addBot(){ if(!APP.isHost||APP.state.players.length>=8)return; const uc=new Set(APP.state.players.map(p=>p.char)),fr=CHARACTERS.filter(c=>!uc.has(c.id)),ch=(fr.length?fr:CHARACTERS)[Math.floor(Math.random()*(fr.length||CHARACTERS.length))].id,un=new Set(APP.state.players.map(p=>p.name)),nm=BOT_NAMES.find(n=>!un.has(n))||('BOT'+APP.state.players.length); APP.state.players.push(mkP('bot-'+Math.random().toString(36).slice(2,6),nm,ch,true)); syncState(true); }
 
     let toastT=null, calloutT=null;
@@ -11023,8 +11027,11 @@ const BASE_CATEGORIES = [
       const g=document.getElementById('char-grid'); g.innerHTML=''; charTiles=[]; APP.hoveredChar=null; updateSpot(APP.myChar);
       CHARACTERS.forEach(ch=>{
         const tile=document.createElement('div'); tile.className='char-tile'+(APP.myChar===ch.id?' selected':'');
+        const box=document.createElement('div'); box.className='char-box';
         const cv=document.createElement('canvas'); cv.width=CW; cv.height=CH;
-        const lbl=document.createElement('span'); lbl.textContent=ch.name; tile.append(cv,lbl);
+        box.appendChild(cv);
+        const lbl=document.createElement('span'); lbl.className='char-name'; lbl.textContent=ch.name;
+        tile.append(box,lbl);
         blitHero(cv, ch.id, 0, APP.myChar===ch.id);
         const rec={id:ch.id,cv,hovered:false,tile}; charTiles.push(rec);
         tile.onmouseenter=()=>{rec.hovered=true;APP.hoveredChar=ch.id;updateSpot(ch.id);};
@@ -11071,15 +11078,17 @@ const BASE_CATEGORIES = [
       const list=document.getElementById('lobby-players'); list.innerHTML='';
       APP.state.players.forEach((p,idx)=>{
         const d=document.createElement('div'); d.className='lobby-player'+(p.id===APP.myId?' me':'');
+        const box=document.createElement('div'); box.className='lp-box';
         const cv=document.createElement('canvas'); blitHero(cv,p.char,0,false);
+        box.appendChild(cv);
+        if(APP.isHost&&p.isBot){const rm=document.createElement('button');rm.className='lp-remove';rm.textContent='X';rm.onclick=()=>{APP.state.players.splice(idx,1);syncState(true);};box.appendChild(rm);}
         const meta=document.createElement('div'); meta.className='lp-meta';
         const nm=document.createElement('div'); nm.className='lp-name'; nm.textContent=p.name;
         const tg=document.createElement('div'); tg.className='lp-tag'; tg.textContent=p.isBot?'BOT':(idx===0?'HOST':'PLAYER');
         meta.append(nm,tg);
         const rkData=(p.id===APP.myId)?getMyRankBadge():sanitizeRankBadge(p.rank);
         if(!p.isBot&&rkData){const rk=document.createElement('div');rk.className='lp-rank';rk.style.color=rkData.color;rk.style.borderColor=rkData.color+'66';rk.textContent=`${rkData.icon} ${rkData.name}`;meta.appendChild(rk);}
-        d.append(cv,meta);
-        if(APP.isHost&&p.isBot){const rm=document.createElement('button');rm.className='lp-remove';rm.textContent='X';rm.onclick=()=>{APP.state.players.splice(idx,1);syncState(true);};d.appendChild(rm);}
+        d.append(box,meta);
         list.appendChild(d);
       });
     }
