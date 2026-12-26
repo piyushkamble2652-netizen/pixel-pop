@@ -26,22 +26,23 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Space+Grotesk:wght@400;500;600&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Silkscreen:wght@400;700&family=Press+Start+2P&display=swap" rel="stylesheet" />
 
   <style>
     :root {
-      --bg-plum: #110824;
-      --glass-surface: rgba(24, 14, 52, 0.44);
-      --glass-nested: rgba(255, 255, 255, 0.045);
-      --glass-border: rgba(255, 255, 255, 0.16);
-      --glass-border-soft: rgba(255, 255, 255, 0.12);
-      --gold: #ffd966;
-      --aqua: #6ef6ff;
-      --coral: #ff6e9c;
-      --text-main: #f4f0ff;
-      --text-muted: #c6bae6;
-      --font-body: 'Outfit', system-ui, -apple-system, sans-serif;
-      --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      --bg-plum: #201242;
+      --glass-surface: rgba(248, 245, 255, 0.78);
+      --glass-nested: rgba(255, 255, 255, 0.56);
+      --glass-border: rgba(255, 255, 255, 0.80);
+      --glass-border-soft: rgba(255, 255, 255, 0.72);
+      --gold: #d98200;
+      --aqua: #0b638a;
+      --coral: #a31246;
+      --text-main: #0b0714;
+      --text-muted: #2a2042;
+      --px-shadow: 1px 1px 0 rgba(255, 255, 255, 0.94), 2px 2px 0 rgba(255, 255, 255, 0.65);
+      --font-body: 'Pixelify Sans', monospace, sans-serif;
+      --font-display: 'Silkscreen', 'Pixelify Sans', monospace;
       --font-pixel: 'Press Start 2P', monospace;
     }
 
@@ -51,41 +52,41 @@
 
     body {
       font-family: var(--font-body);
-      font-weight: 400;
-      font-size: 16.5px;
+      font-weight: 500;
+      font-size: 17px;
       line-height: 1.65;
-      letter-spacing: 0.015em;
+      letter-spacing: 0.02em;
       background-color: var(--bg-plum);
       background-image:
-        radial-gradient(circle at 14% 10%, rgba(255, 94, 142, 0.22), transparent 40%),
-        radial-gradient(circle at 86% 8%, rgba(91, 245, 255, 0.20), transparent 38%),
-        radial-gradient(circle at 52% 52%, rgba(128, 76, 255, 0.15), transparent 52%),
-        radial-gradient(circle at 48% 92%, rgba(255, 206, 71, 0.14), transparent 46%);
+        radial-gradient(circle at 14% 10%, rgba(255, 134, 174, 0.34), transparent 42%),
+        radial-gradient(circle at 86% 8%, rgba(114, 232, 255, 0.32), transparent 40%),
+        radial-gradient(circle at 52% 52%, rgba(162, 118, 255, 0.28), transparent 54%),
+        radial-gradient(circle at 48% 92%, rgba(116, 240, 172, 0.28), transparent 48%);
       background-attachment: fixed;
       color: var(--text-main);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      -webkit-font-smoothing: antialiased;
     }
 
     a {
-      color: var(--aqua);
-      text-decoration: none;
+      color: #211068;
+      text-decoration: underline;
+      text-decoration-color: rgba(33, 16, 104, 0.35);
       transition: color 0.18s ease, opacity 0.18s ease;
     }
-    a:hover, a:focus-visible { color: var(--gold); text-decoration: underline; }
+    a:hover, a:focus-visible { color: #0b0714; text-decoration-color: #0b0714; }
 
-    strong { font-weight: 500; color: #ffffff; }
+    strong { font-weight: 700; color: #0b0714; }
 
     .top-nav {
       position: sticky;
       top: 0;
       z-index: 20;
-      background: rgba(16, 10, 34, 0.56);
-      backdrop-filter: blur(16px) saturate(1.35);
-      -webkit-backdrop-filter: blur(16px) saturate(1.35);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(248, 245, 255, 0.72);
+      backdrop-filter: blur(18px) saturate(1.4);
+      -webkit-backdrop-filter: blur(18px) saturate(1.4);
+      border-bottom: 1.5px solid rgba(255, 255, 255, 0.80);
       padding: 14px 20px;
     }
 
@@ -100,40 +101,43 @@
     }
 
     .nav-back {
-      background: linear-gradient(135deg, rgba(255, 198, 64, 0.36), rgba(240, 142, 28, 0.24));
-      border: 1.5px solid rgba(255, 224, 130, 0.62);
-      color: #fffdf5;
+      background: linear-gradient(135deg, rgba(255, 224, 102, 0.68), rgba(248, 182, 54, 0.56));
+      border: 1.5px solid rgba(255, 255, 255, 0.86);
+      color: #0b0714;
+      text-shadow: var(--px-shadow);
       border-radius: 999px;
       font-family: var(--font-display);
-      font-size: 12px;
-      font-weight: 500;
-      letter-spacing: 0.12em;
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
+      text-decoration: none;
       padding: 9px 18px;
       display: inline-flex;
       align-items: center;
       gap: 6px;
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 20px rgba(240, 142, 28, 0.20);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 6px 18px rgba(10, 4, 24, 0.18);
       transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
     }
 
     .nav-back:hover, .nav-back:focus-visible {
-      background: linear-gradient(135deg, rgba(255, 208, 86, 0.48), rgba(245, 152, 36, 0.34));
-      border-color: rgba(255, 236, 168, 0.85);
-      color: #ffffff;
+      background: linear-gradient(135deg, rgba(255, 234, 128, 0.82), rgba(250, 196, 74, 0.68));
+      border-color: #ffffff;
+      color: #0b0714;
       text-decoration: none;
       transform: translateY(-1px);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 24px rgba(255, 198, 64, 0.30);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 8px 22px rgba(210, 146, 20, 0.26);
     }
 
     .nav-brand {
       font-family: var(--font-display);
       font-size: 12px;
-      font-weight: 500;
-      color: var(--aqua);
-      letter-spacing: 0.16em;
+      font-weight: 400;
+      color: #0b0714;
+      text-shadow: var(--px-shadow);
+      letter-spacing: 0.10em;
       text-transform: uppercase;
     }
 
@@ -146,12 +150,12 @@
     }
 
     .hero-card {
-      background: linear-gradient(155deg, rgba(46, 26, 92, 0.52) 0%, rgba(24, 14, 52, 0.44) 100%);
-      backdrop-filter: blur(16px) saturate(1.35);
-      -webkit-backdrop-filter: blur(16px) saturate(1.35);
-      border: 1px solid rgba(255, 224, 130, 0.28);
+      background: linear-gradient(155deg, rgba(255, 252, 246, 0.82) 0%, rgba(244, 238, 255, 0.76) 100%);
+      backdrop-filter: blur(18px) saturate(1.4);
+      -webkit-backdrop-filter: blur(18px) saturate(1.4);
+      border: 1.5px solid rgba(255, 255, 255, 0.86);
       border-radius: 18px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 12px 32px rgba(6, 3, 18, 0.34);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 12px 32px rgba(10, 4, 24, 0.26);
       padding: 32px 28px;
       margin-bottom: 26px;
     }
@@ -159,13 +163,14 @@
     .badge {
       display: inline-block;
       font-family: var(--font-display);
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: 0.14em;
+      font-size: 10.5px;
+      font-weight: 400;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: #e6fdff;
-      background: rgba(91, 245, 255, 0.18);
-      border: 1px solid rgba(110, 246, 255, 0.45);
+      color: #0b0714;
+      text-shadow: var(--px-shadow);
+      background: rgba(142, 232, 255, 0.62);
+      border: 1.5px solid rgba(255, 255, 255, 0.88);
       border-radius: 999px;
       padding: 6px 14px;
       margin-bottom: 16px;
@@ -175,39 +180,40 @@
 
     h1 {
       font-family: var(--font-display);
-      font-weight: 600;
-      font-size: clamp(26px, 4.2vw, 36px);
-      line-height: 1.25;
-      letter-spacing: 0.02em;
-      color: var(--gold);
-      text-shadow: 0 2px 18px rgba(255, 212, 71, 0.20);
+      font-weight: 700;
+      font-size: clamp(24px, 4vw, 34px);
+      line-height: 1.28;
+      letter-spacing: 0.04em;
+      color: #0b0714;
+      text-shadow: var(--px-shadow);
       margin-bottom: 10px;
     }
 
     .meta-line {
       color: var(--text-muted);
-      font-size: 15px;
-      font-weight: 300;
+      font-size: 15.5px;
+      font-weight: 500;
     }
 
     .card {
       background: var(--glass-surface);
-      backdrop-filter: blur(16px) saturate(1.35);
-      -webkit-backdrop-filter: blur(16px) saturate(1.35);
-      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(18px) saturate(1.4);
+      -webkit-backdrop-filter: blur(18px) saturate(1.4);
+      border: 1.5px solid var(--glass-border);
       border-radius: 18px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 12px 32px rgba(6, 3, 18, 0.34);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.84), 0 12px 32px rgba(10, 4, 24, 0.24);
       padding: 26px 26px;
       margin-bottom: 22px;
     }
 
     h2 {
       font-family: var(--font-display);
-      font-weight: 500;
-      font-size: 18.5px;
+      font-weight: 400;
+      font-size: 17px;
       line-height: 1.4;
-      letter-spacing: 0.04em;
-      color: var(--coral);
+      letter-spacing: 0.06em;
+      color: #0b0714;
+      text-shadow: var(--px-shadow);
       margin-bottom: 12px;
     }
 
@@ -222,12 +228,12 @@
     li { margin-bottom: 8px; }
 
     code {
-      font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-      font-size: 0.88em;
-      background: rgba(110, 246, 255, 0.09);
-      border: 1px solid rgba(110, 246, 255, 0.22);
+      font-family: var(--font-display);
+      font-size: 0.84em;
+      background: rgba(255, 255, 255, 0.66);
+      border: 1px solid rgba(11, 7, 20, 0.22);
       border-radius: 6px;
-      color: var(--aqua);
+      color: #0b0714;
       padding: 2px 7px;
     }
 
@@ -326,7 +332,7 @@
       <p>To deliver fast graphics, typography, and global multiplayer performance, PIXEL POP loads resources from the following third-party providers:</p>
       <ul>
         <li><strong>Cloudflare Pages, Workers &amp; Durable Objects</strong> — hosting, real-time room synchronization, API routing, and Workers AI inference.</li>
-        <li><strong>Google Fonts</strong> — serving the <em>Outfit</em>, <em>Space Grotesk</em>, and <em>Press Start 2P</em> fonts.</li>
+        <li><strong>Google Fonts</strong> — serving the <em>Pixelify Sans</em>, <em>Silkscreen</em>, and <em>Press Start 2P</em> fonts.</li>
         <li><strong>jsDelivr CDN</strong> — serving the Three.js library used for 3D/HD-2D arena rendering.</li>
       </ul>
       <p>These providers may process standard technical request metadata (such as IP address, user agent, and request timestamps) according to their own privacy policies to deliver files securely and reliably.</p>
