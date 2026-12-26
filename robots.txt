@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://pixel-pop-cmo.pages.dev/sitemap.xml

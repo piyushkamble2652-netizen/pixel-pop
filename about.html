@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>About PIXEL POP — How to Play Party Word Trivia</title>
+  <meta name="description" content="Learn how to play PIXEL POP, a free 2–8 player browser word trivia game with a 15s puffer fuse, 3-lap question rotation, AI autocorrect, and 15 pixel heroes." />
+  <link rel="canonical" href="https://pixel-pop-cmo.pages.dev/about.html" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#1b0e36" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="PIXEL POP" />
+  <meta property="og:title" content="About PIXEL POP — How to Play Party Word Trivia" />
+  <meta property="og:description" content="Learn how to play PIXEL POP, a free 2–8 player browser word trivia game with a 15s puffer fuse, 3-lap question rotation, AI autocorrect, and 15 pixel heroes." />
+  <meta property="og:url" content="https://pixel-pop-cmo.pages.dev/about.html" />
+  <meta property="og:image" content="https://pixel-pop-cmo.pages.dev/og-image.png" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="About PIXEL POP — How to Play Party Word Trivia" />
+  <meta name="twitter:description" content="Learn how to play PIXEL POP, a free 2–8 player browser word trivia game with a 15s puffer fuse, 3-lap question rotation, AI autocorrect, and 15 pixel heroes." />
+  <meta name="twitter:image" content="https://pixel-pop-cmo.pages.dev/og-image.png" />
+
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Is PIXEL POP free to play and do I need an account?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes! PIXEL POP is 100% free to play directly in your web browser on desktop or mobile. No account, download, login, or email address is required."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How many players can join a private PIXEL POP room?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Private rooms support 2 to 8 players simultaneously. Just create a room to get a 4-letter code or a 1-tap share link and send it to friends."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How does the 3-lap question rotation work?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "The same trivia prompt stays active across pops so tension keeps building as common answers get used up. After 3 full laps of accepted answers around the table, the question automatically rotates to a fresh prompt."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What is NEURO-POP AI Intent Autocorrect?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "NEURO-POP is PIXEL POP's AI judging layer powered by Cloudflare Workers AI. It understands minor typos, everyday slang, Hinglish and global answers, and short descriptive phrases so creative players still get credit fairly."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do rarity tiers and extra hearts work?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Every accepted answer earns points across 5 rarity tiers—from Common (+10 PTS) all the way up to Krillion (+100 PTS) for ultra-rare gems. Reaching 500 PTS awards an extra +1 heart to keep you in the game longer."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How many questions and arenas does PIXEL POP include?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "PIXEL POP features over 1,100 curated prompts plus AI Infinite Live Mode for endless rounds, 15 HD pixel heroes to play as, and 3 selectable HD-2D arenas: Sunlit Meadow, Magical Land, and Night Forest."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg-plum: #160728;
+      --bg-card: #241046;
+      --bg-card-alt: #1e0c3a;
+      --border-glow: #4d2a85;
+      --gold: #ffd447;
+      --aqua: #5bf5ff;
+      --coral: #ff5e8e;
+      --text-main: #f4eeff;
+      --text-muted: #c9b8ea;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'VT323', monospace;
+      background-color: var(--bg-plum);
+      background-image:
+        radial-gradient(circle at 18% 12%, rgba(255, 94, 142, 0.18), transparent 38%),
+        radial-gradient(circle at 82% 8%, rgba(91, 245, 255, 0.15), transparent 36%),
+        radial-gradient(circle at 50% 88%, rgba(255, 212, 71, 0.12), transparent 45%);
+      color: var(--text-main);
+      font-size: 21px;
+      line-height: 1.55;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a { color: var(--aqua); text-decoration: none; }
+    a:hover, a:focus-visible { color: var(--gold); text-decoration: underline; }
+
+    .top-nav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(22, 7, 40, 0.92);
+      backdrop-filter: blur(8px);
+      border-bottom: 3px solid var(--border-glow);
+      padding: 14px 20px;
+    }
+
+    .nav-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .nav-back {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 11px;
+      color: #160728;
+      background: var(--gold);
+      padding: 10px 14px;
+      border: 3px solid #fff3b0;
+      box-shadow: 0 4px 0 #9f7000;
+      display: inline-block;
+      transition: transform 0.1s ease;
+    }
+
+    .nav-back:hover, .nav-back:focus-visible {
+      color: #160728;
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+
+    .nav-brand {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 12px;
+      color: var(--aqua);
+      letter-spacing: 1px;
+    }
+
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 36px 20px 64px;
+    }
+
+    .hero-card {
+      background: linear-gradient(180deg, #321662 0%, var(--bg-card) 100%);
+      border: 4px solid var(--gold);
+      box-shadow: 0 8px 0 #0d0318, 0 0 36px rgba(255, 212, 71, 0.18);
+      padding: 34px 28px;
+      margin-bottom: 30px;
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 10px;
+      color: #160728;
+      background: var(--coral);
+      padding: 6px 12px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(20px, 4.2vw, 30px);
+      line-height: 1.45;
+      color: var(--gold);
+      text-shadow: 3px 3px 0 #0d0318;
+      margin-bottom: 16px;
+    }
+
+    .hero-lead {
+      max-width: 720px;
+      margin: 0 auto 24px;
+      font-size: 23px;
+      color: var(--text-main);
+    }
+
+    .cta-btn {
+      display: inline-block;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 13px;
+      color: #160728;
+      background: linear-gradient(180deg, #ffe270 0%, var(--gold) 100%);
+      border: 4px solid #fff7c2;
+      box-shadow: 0 6px 0 #9f7000, 0 0 24px rgba(255, 212, 71, 0.35);
+      padding: 16px 26px;
+      transition: transform 0.1s ease;
+    }
+
+    .cta-btn:hover, .cta-btn:focus-visible {
+      color: #160728;
+      text-decoration: none;
+      transform: translateY(-2px);
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 3px solid var(--border-glow);
+      box-shadow: 0 6px 0 #0d0318;
+      padding: 26px 24px;
+      margin-bottom: 24px;
+    }
+
+    h2 {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--aqua);
+      margin-bottom: 16px;
+    }
+
+    h3 {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--gold);
+      margin-bottom: 8px;
+    }
+
+    p { margin-bottom: 12px; }
+    p:last-child { margin-bottom: 0; }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-top: 12px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 12px;
+    }
+
+    .mini-box {
+      background: var(--bg-card-alt);
+      border: 2px solid var(--border-glow);
+      padding: 16px;
+    }
+
+    .tier-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin: 14px 0;
+    }
+
+    .tier {
+      background: var(--bg-card-alt);
+      border: 2px solid var(--border-glow);
+      padding: 12px;
+      text-align: center;
+    }
+
+    .tier-name {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 11px;
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .tier-pts {
+      font-size: 22px;
+      color: var(--text-main);
+    }
+
+    .tier-common { border-color: #9bb8d3; }
+    .tier-common .tier-name { color: #b7d5f0; }
+    .tier-uncommon { border-color: #55e6a5; }
+    .tier-uncommon .tier-name { color: #55e6a5; }
+    .tier-rare { border-color: var(--aqua); }
+    .tier-rare .tier-name { color: var(--aqua); }
+    .tier-epic { border-color: var(--coral); }
+    .tier-epic .tier-name { color: var(--coral); }
+    .tier-krillion { border-color: var(--gold); box-shadow: 0 0 14px rgba(255, 212, 71, 0.28); }
+    .tier-krillion .tier-name { color: var(--gold); }
+
+    .rank-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin: 14px 0 16px;
+    }
+
+    .rank-item {
+      background: var(--bg-card-alt);
+      border: 2px solid var(--border-glow);
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .rank-num {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 9px;
+      color: var(--text-muted);
+      display: block;
+      margin-bottom: 5px;
+    }
+
+    .rank-name {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 10px;
+      line-height: 1.4;
+      color: var(--text-main);
+    }
+
+    .rank-1 { border-color: #7ee787; }
+    .rank-1 .rank-name { color: #7ee787; }
+    .rank-2 { border-color: #d99b66; }
+    .rank-2 .rank-name { color: #e8b482; }
+    .rank-3 { border-color: #b7d5f0; }
+    .rank-3 .rank-name { color: #cfe3f6; }
+    .rank-4 { border-color: var(--gold); }
+    .rank-4 .rank-name { color: var(--gold); }
+    .rank-5 { border-color: #b59cff; }
+    .rank-5 .rank-name { color: #cbb8ff; }
+    .rank-6 { border-color: var(--aqua); }
+    .rank-6 .rank-name { color: var(--aqua); }
+    .rank-7 { border-color: var(--coral); box-shadow: 0 0 14px rgba(255, 94, 142, 0.28); }
+    .rank-7 .rank-name { color: var(--gold); }
+
+    .rank-note {
+      background: var(--bg-card-alt);
+      border-left: 5px solid var(--aqua);
+      padding: 12px 16px;
+      margin-top: 12px;
+    }
+
+    .steps {
+      list-style: none;
+      counter-reset: step;
+      display: grid;
+      gap: 12px;
+    }
+
+    .steps li {
+      counter-increment: step;
+      background: var(--bg-card-alt);
+      border-left: 5px solid var(--gold);
+      padding: 12px 16px;
+    }
+
+    .steps li::before {
+      content: "0" counter(step) " ";
+      font-family: 'Press Start 2P', monospace;
+      font-size: 11px;
+      color: var(--coral);
+      margin-right: 6px;
+    }
+
+    .faq-item {
+      border-top: 2px dashed var(--border-glow);
+      padding-top: 16px;
+      margin-top: 16px;
+    }
+
+    .faq-item:first-of-type {
+      border-top: none;
+      padding-top: 0;
+      margin-top: 0;
+    }
+
+    .cta-panel {
+      text-align: center;
+      background: linear-gradient(180deg, var(--bg-card) 0%, #2d1258 100%);
+      border: 4px solid var(--aqua);
+      box-shadow: 0 8px 0 #0d0318;
+      padding: 32px 24px;
+    }
+
+    .cta-panel h2 {
+      color: var(--gold);
+      margin-bottom: 12px;
+    }
+
+    footer {
+      border-top: 3px solid var(--border-glow);
+      background: rgba(18, 6, 33, 0.96);
+      padding: 24px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 19px;
+    }
+
+    .footer-links {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin-bottom: 10px;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .hero-card, .card, .cta-panel { padding: 20px 16px; }
+      body { font-size: 19px; }
+      .cta-btn { font-size: 11px; padding: 14px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top-nav">
+    <div class="nav-inner">
+      <a href="/" class="nav-back">&larr; PLAY PIXEL POP</a>
+      <span class="nav-brand">ABOUT &amp; GUIDE</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero-card">
+      <span class="badge">HD-2D PARTY WORD TRIVIA</span>
+      <h1>About PIXEL POP &amp; How to Play</h1>
+      <p class="hero-lead">Think fast, type clever, and <strong>Pass the Puffer</strong> before the 15-second fuse pops! Built for instant 2&ndash;8 player fun in any browser with zero sign-ups.</p>
+      <a href="/" class="cta-btn">PLAY NOW &mdash; FREE</a>
+    </section>
+
+    <section class="card">
+      <h2>How to Play</h2>
+      <ol class="steps">
+        <li><strong>Start or Join a Room:</strong> Jump right in solo or launch a 2&ndash;8 player private room with a 4-letter code or 1-tap share link.</li>
+        <li><strong>Beat the 15-Second Fuse:</strong> When the sizzling Puffer lands on your hero, type a valid answer to the active trivia prompt before time runs out&mdash;or lose a heart when it pops!</li>
+        <li><strong>3-Lap Question Rotation:</strong> The exact same question stays alive across pops so the easy answers disappear fast. Once players complete <strong>3 full laps of accepted answers</strong>, the game swaps to a fresh prompt.</li>
+        <li><strong>Go Rare &amp; Survive:</strong> Obvious answers keep you safe, while rare gems rocket your score toward an extra heart at <strong>500 PTS</strong>.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>5 Rarity Tiers &amp; Scoring</h2>
+      <p>Every accepted answer is scored by how common or surprising it is. Dig deeper in your brain for rarer picks&mdash;and earn <strong>+1&#x2764;&#xFE0F; extra heart at 500 PTS</strong>!</p>
+      <div class="tier-list">
+        <div class="tier tier-common">
+          <span class="tier-name">COMMON</span>
+          <span class="tier-pts">+10 PTS</span>
+        </div>
+        <div class="tier tier-uncommon">
+          <span class="tier-name">UNCOMMON</span>
+          <span class="tier-pts">+25 PTS</span>
+        </div>
+        <div class="tier tier-rare">
+          <span class="tier-name">RARE</span>
+          <span class="tier-pts">+50 PTS</span>
+        </div>
+        <div class="tier tier-epic">
+          <span class="tier-name">EPIC</span>
+          <span class="tier-pts">+75 PTS</span>
+        </div>
+        <div class="tier tier-krillion">
+          <span class="tier-name">KRILLION</span>
+          <span class="tier-pts">+100 PTS</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Dynamic Skill Ranks (7 Tiers)</h2>
+      <p>Climb from a curious rookie to a trivia legend by consistently landing clever, unexpected answers&mdash;not just grinding quick wins.</p>
+      <div class="rank-list">
+        <div class="rank-item rank-1">
+          <span class="rank-num">TIER 1</span>
+          <span class="rank-name">Sprout</span>
+        </div>
+        <div class="rank-item rank-2">
+          <span class="rank-num">TIER 2</span>
+          <span class="rank-name">Bronze Spark</span>
+        </div>
+        <div class="rank-item rank-3">
+          <span class="rank-num">TIER 3</span>
+          <span class="rank-name">Silver Wit</span>
+        </div>
+        <div class="rank-item rank-4">
+          <span class="rank-num">TIER 4</span>
+          <span class="rank-name">Gold Scholar</span>
+        </div>
+        <div class="rank-item rank-5">
+          <span class="rank-num">TIER 5</span>
+          <span class="rank-name">Platinum Sage</span>
+        </div>
+        <div class="rank-item rank-6">
+          <span class="rank-num">TIER 6</span>
+          <span class="rank-name">Diamond Oracle</span>
+        </div>
+        <div class="rank-item rank-7">
+          <span class="rank-num">TIER 7</span>
+          <span class="rank-name">Krillion Legend</span>
+        </div>
+      </div>
+      <div class="rank-note">
+        <strong>Mastery Beats Win Farming:</strong> Skill progression is weighted roughly <strong>70% Answer Mastery</strong> (Krillion, Deep Cuts &amp; Rare answers boosted by your <strong>Craft Multiplier</strong>) and <strong>30% Wins</strong>, with anti-spam caps to keep ranks fair and earned.
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Heroes, Arenas &amp; Modes</h2>
+      <div class="grid-3">
+        <div class="mini-box">
+          <h3>15 HD Pixel Heroes</h3>
+          <p>Pick your favorite pixel-art contender with vibrant carnival animations around the arena table.</p>
+        </div>
+        <div class="mini-box">
+          <h3>3 HD-2D Arenas</h3>
+          <p>Switch between <strong>Sunlit Meadow</strong>, <strong>Magical Land</strong>, and <strong>Night Forest</strong> to match your squad&rsquo;s vibe.</p>
+        </div>
+        <div class="mini-box">
+          <h3>1,100+ Prompts</h3>
+          <p>Play through over 1,100 handcrafted prompts, or toggle <strong>&#x2728; AI Infinite Live Mode</strong> for endless surprises.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>NEURO-POP AI Intent Autocorrect</h2>
+      <p>Nothing kills a party game faster than losing a heart over a tiny typo. PIXEL POP&rsquo;s <strong>NEURO-POP</strong> engine understands real player intent&mdash;recognizing minor misspellings, slang, Hinglish and global answers, and short descriptive phrases so creative players get fair credit in milliseconds.</p>
+      <div class="grid-2">
+        <div class="mini-box">
+          <h3>Typo &amp; Slang Friendly</h3>
+          <p>Typing fast with a ticking 15s fuse? Minor spelling slips and everyday nicknames won&rsquo;t sink your streak.</p>
+        </div>
+        <div class="mini-box">
+          <h3>Global &amp; Hinglish Ready</h3>
+          <p>Built for international friend groups&mdash;express yourself naturally with regional and descriptive answers.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Frequently Asked Questions</h2>
+
+      <div class="faq-item">
+        <h3>Is PIXEL POP free to play and do I need an account?</h3>
+        <p>Yes! PIXEL POP is 100% free to play directly in your web browser on desktop or mobile. No account, download, login, or email address is required.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>How many players can join a private PIXEL POP room?</h3>
+        <p>Private rooms support 2 to 8 players simultaneously. Just create a room to get a 4-letter code or a 1-tap share link and send it to friends.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>How does the 3-lap question rotation work?</h3>
+        <p>The same trivia prompt stays active across pops so tension keeps building as common answers get used up. After 3 full laps of accepted answers around the table, the question automatically rotates to a fresh prompt.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>What is NEURO-POP AI Intent Autocorrect?</h3>
+        <p>NEURO-POP is PIXEL POP&rsquo;s AI judging layer powered by Cloudflare Workers AI. It understands minor typos, everyday slang, Hinglish and global answers, and short descriptive phrases so creative players still get credit fairly.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>How do rarity tiers and extra hearts work?</h3>
+        <p>Every accepted answer earns points across 5 rarity tiers&mdash;from Common (+10 PTS) all the way up to Krillion (+100 PTS) for ultra-rare gems. Reaching 500 PTS awards an extra +1 heart to keep you in the game longer.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>How many questions and arenas does PIXEL POP include?</h3>
+        <p>PIXEL POP features over 1,100 curated prompts plus AI Infinite Live Mode for endless rounds, 15 HD pixel heroes to play as, and 3 selectable HD-2D arenas: Sunlit Meadow, Magical Land, and Night Forest.</p>
+      </div>
+    </section>
+
+    <section class="cta-panel">
+      <h2>Ready to Pass the Puffer?</h2>
+      <p style="margin-bottom: 20px;">Grab your crew, pick a pixel hero, and jump into the carnival arena right now.</p>
+      <a href="/" class="cta-btn">PLAY NOW &mdash; FREE</a>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-links">
+      <a href="/">Play</a>
+      <a href="/about.html">About</a>
+      <a href="/privacy.html">Privacy</a>
+      <a href="/terms.html">Terms</a>
+    </div>
+    <p>&copy; 2026 PIXEL POP &bull; Free Browser Party Word Trivia</p>
+  </footer>
+</body>
+</html>
